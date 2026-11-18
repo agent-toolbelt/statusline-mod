@@ -13,6 +13,11 @@ test('token counts change form at each unit boundary', () => {
   expect(formatTokens(12000000)).toBe('12M')
 })
 
+test('a token count on a decimal tie rounds up', () => {
+  expect(formatTokens(1150)).toBe('1.2K')
+  expect(formatTokens(1150000)).toBe('1.2M')
+})
+
 test('durations change form at one minute, one hour and one day', () => {
   expect(formatDuration(59999)).toBe('59s')
   expect(formatDuration(60000)).toBe('1m00s')

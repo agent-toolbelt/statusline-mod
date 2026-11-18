@@ -1,7 +1,6 @@
-function oneDecimal(value: number): string {
-  const text = value.toFixed(1)
-
-  return text.endsWith('.0') ? text.slice(0, -2) : text
+// The rounding runs on whole numbers, because a float quotient such as 1.15 lies just below the tie and rounds down.
+function oneDecimal(count: number, unit: number): string {
+  return String(Math.floor((count + unit / 20) / (unit / 10)) / 10)
 }
 
 export function formatTokens(count: number): string {
@@ -9,13 +8,13 @@ export function formatTokens(count: number): string {
     return String(count)
   }
   if (count < 10000) {
-    return `${oneDecimal(count / 1000)}K`
+    return `${oneDecimal(count, 1000)}K`
   }
   if (count < 1000000) {
     return `${Math.floor(count / 1000)}K`
   }
   if (count < 10000000) {
-    return `${oneDecimal(count / 1000000)}M`
+    return `${oneDecimal(count, 1000000)}M`
   }
   return `${Math.floor(count / 1000000)}M`
 }
