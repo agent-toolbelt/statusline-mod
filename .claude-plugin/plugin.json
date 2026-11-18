@@ -4,6 +4,7 @@
   "description": "Draws a status line above the prompt and one row per running agent in the agent list",
   "author": { "name": "Florian Bernd" },
   "license": "MIT",
+  "types": "./types/index.d.ts",
   "keywords": ["agents", "cache", "context", "git", "statusline", "usage"],
   "userConfig": {
     "agent_rows": {
