@@ -1,5 +1,5 @@
 {
-  "name": "claude-statusline-mod",
+  "name": "statusline-mod",
   "version": "0.1.0",
   "description": "Draws a status line above the prompt and one row per running agent in the agent list",
   "author": { "name": "Florian Bernd" },

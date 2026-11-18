@@ -2,5 +2,5 @@
   "name": "claude-statusline-mod",
   "owner": { "name": "Florian Bernd" },
   "description": "A status line for Claude Code in the band above the prompt",
-  "plugins": [{ "name": "claude-statusline-mod", "source": "./" }]
+  "plugins": [{ "name": "statusline-mod", "source": "./" }]
 }
