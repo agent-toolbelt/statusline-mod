@@ -20,7 +20,7 @@ const WIDE: readonly (readonly [number, number])[] = [
 // The vowel and final jamo of Hangul join the syllable that a leading consonant starts.
 const ZERO_WIDTH = /^[\p{Cc}\p{Cf}\p{Me}\p{Mn}\u{1160}-\u{11ff}\u{d7b0}-\u{d7ff}]$/u
 const PICTURE = /^[\p{Emoji_Presentation}\p{Regional_Indicator}]$/u
-const JOINED = /‍\p{Extended_Pictographic}/u
+const JOINED = /\u{200d}\p{Extended_Pictographic}/u
 
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 
@@ -37,7 +37,7 @@ function clusterWidth(cluster: string): number {
     return 0
   }
   const isDouble =
-    isWide(base.codePointAt(0) ?? 0) || PICTURE.test(base) || cluster.includes('️') || JOINED.test(cluster)
+    isWide(base.codePointAt(0) ?? 0) || PICTURE.test(base) || cluster.includes('\u{fe0f}') || JOINED.test(cluster)
 
   return isDouble ? 2 : 1
 }

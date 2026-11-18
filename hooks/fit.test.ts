@@ -13,9 +13,9 @@ const ORDER = ['first', 'second']
 
 test('wide text, marks and joined emoji measure in cells', () => {
   expect(cellWidth('界界')).toBe(4)
-  expect(cellWidth('é')).toBe(1)
-  expect(cellWidth('❤️')).toBe(2)
-  expect(cellWidth('\u{1F468}‍\u{1F469}')).toBe(2)
+  expect(cellWidth('e\u{301}')).toBe(1)
+  expect(cellWidth('\u{2764}\u{fe0f}')).toBe(2)
+  expect(cellWidth('\u{1F468}\u{200d}\u{1F469}')).toBe(2)
   expect(cellWidth('\u{1F1E9}\u{1F1EA}')).toBe(2)
 })
 
@@ -27,8 +27,8 @@ test('a cut never splits a cluster', () => {
   expect(takeCells('abc', 2)).toBe('ab')
   expect(takeCells('界界界', 5)).toBe('界界')
   expect(takeCells('a界', 2)).toBe('a')
-  expect(takeCells('éx', 1)).toBe('é')
-  expect(takeCells('\u{1F468}‍\u{1F469}', 1)).toBe('')
+  expect(takeCells('e\u{301}x', 1)).toBe('e\u{301}')
+  expect(takeCells('\u{1F468}\u{200d}\u{1F469}', 1)).toBe('')
   expect(takeCells('abc', -3)).toBe('')
 })
 
