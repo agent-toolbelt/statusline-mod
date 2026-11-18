@@ -1,0 +1,211 @@
+import { expect, test } from 'claude-code/testing'
+
+import {
+  bandChips, drawBand, fakeHost, mountBand, runStep, spanColor, startSession, stepUsage,
+} from './testing.ts'
+
+const TRANSCRIPT = '/projects/app/session.jsonl'
+
+// The clock starts 200 seconds after this row.
+const LAST_ROW = '{"type":"assistant","timestamp":"2026-11-18T10:00:00.000Z","isSidechain":false,' +
+  '"message":{"role":"assistant","usage":{"input_tokens":2,"cache_read_input_tokens":900,' +
+  '"cache_creation_input_tokens":0}}}\n'
+
+const CACHED = stepUsage({ cache_creation_input_tokens: 10, cache_read_input_tokens: 80, input_tokens: 10 })
+
+const TOKENS = {
+  context: { percent: 41, tokens: 412000, window: 1000000 },
+  rateLimits: [],
+  startedAt: 1794996000000,
+}
+
+test('the band draws the facts of a step', async ($, on) => {
+  const host = fakeHost(on, { model: 'claude-sonnet-5-5' })
+  await startSession($, host)
+  await $.session.measure({ changed: ['context'], context: TOKENS.context, rateLimits: [] })
+  await runStep($, host, { usage: CACHED })
+
+  const chips = await bandChips($)
+  expect(chips).toContain('⌸ 412K/1M (41%)')
+  expect(chips).toContain('cache:80%')
+  expect(chips).toContain('Fable 5.2')
+})
+
+test('an agent\'s step leaves the session line alone', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  await runStep($, host, { usage: CACHED })
+  await runStep($, host, { agentId: 'agent-1', usage: stepUsage({ cache_read_input_tokens: 1, input_tokens: 99 }) })
+
+  expect(await bandChips($)).toContain('cache:80%')
+})
+
+test('a step with no usage changes nothing', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  await runStep($, host, { usage: CACHED })
+  await runStep($, host, { usage: null })
+
+  expect(await bandChips($)).toContain('cache:80%')
+})
+
+test('a step that wrote no cache keeps the lifetime', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  await runStep($, host, {
+    usage: stepUsage({
+      cache_creation_input_tokens: 500,
+      cache_read_input_tokens: 80,
+      ephemeral_1h_input_tokens: 500,
+      ephemeral_5m_input_tokens: 0,
+      input_tokens: 10,
+    }),
+  })
+  await runStep($, host, {
+    usage: stepUsage({ cache_read_input_tokens: 80, ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 0 }),
+  })
+  await host.clock.advance(360000)
+
+  expect(await spanColor($, '6m00s')).toBe('#565f89')
+})
+
+test('the cache age counts from the start of the request', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  const step = runStep($, host, { durationMs: 90000, usage: CACHED })
+  await host.clock.settle()
+  await host.clock.advance(90000)
+  await step
+
+  expect(await bandChips($)).toContain('cache_age:1m30s')
+})
+
+test('the cache age shows at once after a step', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  await host.clock.advance(3000)
+  await runStep($, host, { usage: CACHED })
+
+  expect(await bandChips($)).toContain('cache_age:0s')
+})
+
+test('a tick moves the cache age of a band on screen', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  await runStep($, host, { usage: CACHED })
+  const terminal = await mountBand($, 'terminal')
+  const desktop = await mountBand($, 'desktop')
+  await host.clock.advance(10000)
+
+  expect((await terminal.find({ text: 'cache_age:', type: 'Text' }))?.text).toContain('cache_age:10s')
+  expect((await desktop.find({ text: 'cache_age:', type: 'Text' }))?.text).toContain('cache_age:10s')
+  await terminal.unmount()
+  await desktop.unmount()
+})
+
+test('a start with a transcript counts the age from its last row', async ($, on) => {
+  const host = fakeHost(on, { files: { [TRANSCRIPT]: LAST_ROW }, transcriptPath: TRANSCRIPT })
+  await startSession($, host)
+
+  expect(await bandChips($)).toContain('cache_age:3m20s')
+})
+
+test('/clear drops the facts of the earlier conversation, and a compaction keeps them', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  await runStep($, host, { effort: 'high', usage: CACHED })
+
+  await $.classic.SessionStart({ source: 'compact' })
+  expect(await bandChips($)).toContain('cache:80%')
+
+  await $.classic.SessionStart({ source: 'clear' })
+  expect(await bandChips($)).toEqual(['Fable 5.2'])
+})
+
+test('a resume inside the process is seeded from the transcript that the event names', async ($, on) => {
+  const host = fakeHost(on, { files: { [TRANSCRIPT]: LAST_ROW } })
+  await startSession($, host)
+  await $.classic.SessionStart({ source: 'resume', transcript_path: TRANSCRIPT })
+
+  expect(await bandChips($)).toContain('cache_age:3m20s')
+})
+
+test('a late seed does not replace a newer step', async ($, on) => {
+  const older = '{"type":"assistant","timestamp":"2026-11-18T10:00:00.000Z","message":{"role":"assistant",' +
+    '"usage":{"input_tokens":90,"cache_read_input_tokens":10,"cache_creation_input_tokens":0}}}\n'
+  const host = fakeHost(on, { files: { [TRANSCRIPT]: older }, readDelayMs: 1000, transcriptPath: TRANSCRIPT })
+  await startSession($, host)
+  await runStep($, host, { usage: CACHED })
+  await host.clock.advance(1000)
+
+  expect(await bandChips($)).toContain('cache:80%')
+})
+
+test('the band stands back for a survey', async ($, on) => {
+  const host = fakeHost(on)
+  // Stands for the engine's own node, which the band yields to.
+  on('ui.render', { component: 'AbovePrompt' }, ($$, e) => {
+    const { Text } = $$.ui.resolve(e)
+
+    return <Text>engine</Text>
+  })
+  await startSession($, host)
+
+  expect((await drawBand($, { hasSurvey: true })).map(element => element.text)).toEqual(['engine'])
+})
+
+test('a control character in the model id never reaches the tree', async ($, on) => {
+  const host = fakeHost(on, { model: 'evil\u{1b}[2J\nname' })
+  await startSession($, host)
+
+  expect(await bandChips($)).toContain('evil[2Jname')
+})
+
+test('one failed read at the start still starts the tick', async ($, on) => {
+  const host = fakeHost(on, { transcriptPath: null, usage: null })
+  const times: unknown[] = []
+  on('state.set', (_, e, next) => {
+    if (e.key === 'now') {
+      times.push(e.value)
+    }
+    return next(e)
+  })
+  await startSession($, host)
+  expect(await bandChips($)).toContain('Fable 5.2')
+
+  await host.clock.advance(10000)
+  expect(times.at(-1)).toBe(1794996210000)
+})
+
+test('a band of ten cells still answers its rows', async ($, on) => {
+  const host = fakeHost(on, { usage: TOKENS })
+  await startSession($, host)
+
+  expect(await bandChips($, { bodyColumns: 10 })).toContain('Fable 5.2')
+})
+
+test('a hidden chip is not drawn', { options: { hidden_chips: 'model' } }, async ($, on) => {
+  const host = fakeHost(on, { usage: TOKENS })
+  await startSession($, host)
+
+  expect(await bandChips($)).toEqual(['⌸ 412K/1M (41%)'])
+})
+
+test('a model switch redraws the model chip', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  host.model = 'claude-haiku-4-5'
+  await $.classic.PostModelSwitch({
+    cache_ttl: '1h',
+    context_tokens: 0,
+    estimated_cache_write_usd: 0,
+    from_model: 'claude-fable-5-2',
+    pricing: 'catalog',
+    prompt_cache_warm: false,
+    requested_model: 'haiku',
+    source: 'command',
+    to_model: 'claude-haiku-4-5',
+  })
+
+  expect(await bandChips($)).toContain('Haiku 4.5')
+})

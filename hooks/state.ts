@@ -1,4 +1,5 @@
-import { atom } from 'claude-code'
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface } from 'claude-code'
 
 import type { EnvFacts, SessionFacts } from '../types/index.d.ts'
 
@@ -26,6 +27,28 @@ const EMPTY_ENV: EnvFacts = {
   isCustomEndpoint: false,
 }
 
-export const env = atom({ plugin: 'statusline-mod', key: 'env' } as const, EMPTY_ENV)
-export const now = atom({ plugin: 'statusline-mod', key: 'now' } as const, 0)
-export const session = atom({ plugin: 'statusline-mod', key: 'session' } as const, EMPTY_SESSION)
+// The engine's module scan takes a state call only for an atom that the file of the call declares, so each read and
+// write of the state goes through this file.
+const env = atom({ plugin: 'statusline-mod', key: 'env' } as const, EMPTY_ENV)
+const now = atom({ plugin: 'statusline-mod', key: 'now' } as const, 0)
+const session = atom({ plugin: 'statusline-mod', key: 'session' } as const, EMPTY_SESSION)
+
+export async function readNow($: EngineInterface): Promise<number> {
+  return read($, now)
+}
+
+export async function readSession($: EngineInterface): Promise<SessionFacts> {
+  return read($, session)
+}
+
+export async function updateSession($: EngineInterface, change: (facts: SessionFacts) => SessionFacts): Promise<void> {
+  await update($, session, change)
+}
+
+export async function writeEnv($: EngineInterface, facts: EnvFacts): Promise<void> {
+  await update($, env, () => facts)
+}
+
+export async function writeNow($: EngineInterface, time: number): Promise<void> {
+  await update($, now, () => time)
+}

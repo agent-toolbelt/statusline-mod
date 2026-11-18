@@ -1,3 +1,198 @@
-import type { Register } from 'claude-code'
+import type {
+  EngineInterface, Register, SessionContextUsage, SessionRateLimit, TurnStepInput, TurnUsage,
+} from 'claude-code'
 
-export const register: Register = () => {}
+import type { EnvFacts, LiveWindow, SessionFacts } from '../types/index.d.ts'
+import { renderBand } from './band.tsx'
+import type { EnvVars } from './environment.ts'
+import { configPath, hasColor, hasTerminalLinks, homeDir, isCustomEndpoint } from './environment.ts'
+import { readOptions } from './options.ts'
+import { EMPTY_SESSION, updateSession, writeEnv, writeNow } from './state.ts'
+import { readSeed } from './transcript.ts'
+
+const FIVE_MINUTES = 300000
+const ONE_HOUR = 3600000
+const TICK_MS = 10000
+const CONVERSATION_CHANGES: ReadonlySet<string> = new Set(['clear', 'fork', 'resume'])
+
+// Each change of the conversation raises it, so a seed whose read began before the change knows it is stale.
+let conversation = 0
+
+function unset(value: Promise<string | undefined>): Promise<string | undefined> {
+  return value.catch(() => undefined)
+}
+
+async function readEnvironment($: EngineInterface): Promise<EnvFacts> {
+  const vars: EnvVars = {
+    ANTHROPIC_BASE_URL: await unset($.env.get('ANTHROPIC_BASE_URL')),
+    CLAUDE_CODE_USE_BEDROCK: await unset($.env.get('CLAUDE_CODE_USE_BEDROCK')),
+    CLAUDE_CODE_USE_VERTEX: await unset($.env.get('CLAUDE_CODE_USE_VERTEX')),
+    CLAUDE_CONFIG_DIR: await unset($.env.get('CLAUDE_CONFIG_DIR')),
+    FORCE_COLOR: await unset($.env.get('FORCE_COLOR')),
+    FORCE_HYPERLINK: await unset($.env.get('FORCE_HYPERLINK')),
+    HOME: await unset($.env.get('HOME')),
+    NO_COLOR: await unset($.env.get('NO_COLOR')),
+    TERM_PROGRAM: await unset($.env.get('TERM_PROGRAM')),
+    USERPROFILE: await unset($.env.get('USERPROFILE')),
+  }
+
+  return {
+    configPath: configPath(vars),
+    hasColor: hasColor(vars),
+    hasTerminalLinks: hasTerminalLinks(vars),
+    home: homeDir(vars),
+    isCustomEndpoint: isCustomEndpoint(vars),
+  }
+}
+
+type Context = Pick<SessionContextUsage, 'percent' | 'tokens' | 'window'>
+type Measured = Pick<SessionFacts, 'contextPercent' | 'contextTokens' | 'contextWindow' | 'liveSession' | 'liveWeek'>
+
+function liveWindow(limits: readonly SessionRateLimit[], kind: string): LiveWindow | null {
+  const limit = limits.find(one => one.kind === kind)
+  if (limit === undefined) {
+    return null
+  }
+  const resetsAt = limit.resetsAt === undefined ? NaN : Date.parse(limit.resetsAt)
+
+  return { percent: limit.percentUsed, resetsAt: Number.isFinite(resetsAt) ? resetsAt : null }
+}
+
+// A window of another kind, such as a gateway's spend limit, gets no chip.
+function measured(context: Context, limits: readonly SessionRateLimit[]): Measured {
+  return {
+    contextPercent: context.percent ?? null,
+    contextTokens: context.tokens ?? null,
+    contextWindow: context.window,
+    liveSession: liveWindow(limits, 'five_hour'),
+    liveWeek: liveWindow(limits, 'seven_day'),
+  }
+}
+
+async function readModel($: EngineInterface): Promise<void> {
+  const model = await $.session.model()
+  await updateSession($, facts => ({ ...facts, model }))
+}
+
+async function readUsage($: EngineInterface): Promise<void> {
+  const usage = await $.session.usage()
+  await updateSession($, facts => ({ ...facts, ...measured(usage.context, usage.rateLimits) }))
+}
+
+// A transcript is never newer than a step this process saw, so a seed lands only where no step has landed yet, and
+// only in the conversation that its read began in.
+async function seedSession($: EngineInterface, transcriptPath: () => Promise<string>): Promise<void> {
+  const readIn = conversation
+  const seed = await readSeed($, await transcriptPath())
+  if (seed !== null) {
+    await updateSession($, facts => {
+      const isFresh = facts.lastStepAt === null && conversation === readIn
+
+      return isFresh ? { ...facts, ...seed } : facts
+    })
+  }
+}
+
+async function fillSession($: EngineInterface, transcriptPath: () => Promise<string>): Promise<void> {
+  await readModel($).catch(() => undefined)
+  await readUsage($).catch(() => undefined)
+  await seedSession($, transcriptPath).catch(() => undefined)
+}
+
+async function tick($: EngineInterface): Promise<void> {
+  await $.clock.now().then(time => writeNow($, time)).catch(() => undefined)
+}
+
+function startTick($: EngineInterface): void {
+  try {
+    $.clock.every(TICK_MS, () => {
+      void tick($)
+    })
+  } catch {
+    // Without the timer the band still moves with each event that writes a fact.
+  }
+}
+
+async function startWork($: EngineInterface): Promise<void> {
+  await readEnvironment($).then(facts => writeEnv($, facts)).catch(() => undefined)
+  startTick($)
+  await fillSession($, async () => (await $.session.info()).transcriptPath)
+  await tick($)
+}
+
+async function changeConversation($: EngineInterface, transcriptPath: string): Promise<void> {
+  conversation += 1
+  await updateSession($, () => EMPTY_SESSION).catch(() => undefined)
+  await fillSession($, async () => transcriptPath)
+}
+
+// A step that wrote no cache runs on the lifetime of the write before it.
+function lifetime(usage: TurnUsage, known: number | null): number | null {
+  if ((usage.ephemeral_1h_input_tokens ?? 0) > 0) {
+    return ONE_HOUR
+  }
+  if ((usage.ephemeral_5m_input_tokens ?? 0) > 0) {
+    return FIVE_MINUTES
+  }
+  return known
+}
+
+async function storeStep(
+  $: EngineInterface, step: TurnStepInput, usage: TurnUsage, startedAt: number | null,
+): Promise<void> {
+  await updateSession($, facts => ({
+    ...facts,
+    cacheCreation: usage.cache_creation_input_tokens,
+    cacheRead: usage.cache_read_input_tokens,
+    cacheTtlMs: lifetime(usage, facts.cacheTtlMs),
+    effort: typeof step.effort === 'string' ? step.effort : null,
+    input: usage.input_tokens,
+    lastStepAt: startedAt,
+    model: usage.model,
+  }))
+}
+
+export const register: Register = (on, userConfig) => {
+  const options = readOptions(userConfig)
+
+  on('session.start', async ($, e, next) => {
+    const result = await next(e)
+    void startWork($)
+
+    return result
+  })
+
+  on('classic.SessionStart', async ($, e, next) => {
+    const result = await next(e)
+    if (CONVERSATION_CHANGES.has(e.source)) {
+      await changeConversation($, e.transcript_path)
+    }
+    return result
+  })
+
+  // The cache lifetime runs from the request, so the age counts from the clock read before it.
+  on('turn.step', async function* ($, e, next) {
+    const startedAt = await $.clock.now().catch(() => null)
+    const result = yield* next(e)
+    if (e.agentId === undefined && result.usage !== null) {
+      await storeStep($, e, result.usage, startedAt).catch(() => undefined)
+    }
+    return result
+  })
+
+  on('session.measure', async ($, e, next) => {
+    const result = await next(e)
+    await updateSession($, facts => ({ ...facts, ...measured(e.context, e.rateLimits) })).catch(() => undefined)
+
+    return result
+  })
+
+  on('classic.PostModelSwitch', async ($, e, next) => {
+    const result = await next(e)
+    await readModel($).catch(() => undefined)
+
+    return result
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => renderBand($, e, next, options))
+}
