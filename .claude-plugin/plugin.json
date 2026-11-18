@@ -1,0 +1,52 @@
+{
+  "name": "claude-statusline-mod",
+  "version": "0.1.0",
+  "description": "Draws a status line above the prompt and one row per running agent in the agent list",
+  "author": { "name": "Florian Bernd" },
+  "license": "MIT",
+  "keywords": ["agents", "cache", "context", "git", "statusline", "usage"],
+  "userConfig": {
+    "agent_rows": {
+      "type": "boolean",
+      "title": "Agent rows",
+      "description": "Draw a status row for each running agent in the agent list.",
+      "default": true
+    },
+    "git_timeout_ms": {
+      "type": "number",
+      "title": "Git timeout",
+      "description": "Milliseconds that one git call may take. A value of zero or less reads as 500.",
+      "default": 500
+    },
+    "hidden_agent_chips": {
+      "type": "string",
+      "title": "Hidden agent row chips",
+      "description": "Chip names of the agent rows to hide, separated by commas.",
+      "default": ""
+    },
+    "hidden_chips": {
+      "type": "string",
+      "title": "Hidden chips",
+      "description": "Chip names of the status line to hide, separated by commas.",
+      "default": ""
+    },
+    "links": {
+      "type": "boolean",
+      "title": "Branch link",
+      "description": "Make the branch chip a link to the repository's web page.",
+      "default": true
+    },
+    "usage_fetch_interval_seconds": {
+      "type": "number",
+      "title": "Usage fetch interval",
+      "description": "Seconds between two fetches of the usage limits. Zero stops the fetches.",
+      "default": 60
+    },
+    "usage_line": {
+      "type": "boolean",
+      "title": "Usage line",
+      "description": "Draw a third line with the usage limits of the subscription.",
+      "default": false
+    }
+  }
+}
