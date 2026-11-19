@@ -120,10 +120,12 @@ async function startWork($: EngineInterface): Promise<void> {
   await tick($)
 }
 
+// The facts of the earlier conversation leave before the event returns. The fill can read megabytes of transcript, so
+// neither this event nor the start waits for it.
 async function changeConversation($: EngineInterface, transcriptPath: string): Promise<void> {
   conversation += 1
   await updateSession($, () => EMPTY_SESSION).catch(() => undefined)
-  await fillSession($, async () => transcriptPath)
+  void fillSession($, async () => transcriptPath)
 }
 
 // A step that wrote no cache runs on the lifetime of the write before it.
@@ -162,9 +164,10 @@ export const register: Register = (on, userConfig) => {
     return result
   })
 
+  // The band shows the main conversation, so an event that an agent raised changes nothing.
   on('classic.SessionStart', async ($, e, next) => {
     const result = await next(e)
-    if (CONVERSATION_CHANGES.has(e.source)) {
+    if (e.agent_id === undefined && CONVERSATION_CHANGES.has(e.source)) {
       await changeConversation($, e.transcript_path)
     }
     return result

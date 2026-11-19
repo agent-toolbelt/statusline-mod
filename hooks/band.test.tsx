@@ -116,9 +116,11 @@ test('/clear drops the facts of the earlier conversation, and a compaction keeps
   await runStep($, host, { effort: 'high', usage: CACHED })
 
   await $.classic.SessionStart({ source: 'compact' })
+  await host.clock.settle()
   expect(await bandChips($)).toContain('cache:80%')
 
   await $.classic.SessionStart({ source: 'clear' })
+  await host.clock.settle()
   expect(await bandChips($)).toEqual(['Fable 5.2'])
 })
 
@@ -126,6 +128,7 @@ test('a resume inside the process is seeded from the transcript that the event n
   const host = fakeHost(on, { files: { [TRANSCRIPT]: LAST_ROW } })
   await startSession($, host)
   await $.classic.SessionStart({ source: 'resume', transcript_path: TRANSCRIPT })
+  await host.clock.settle()
 
   expect(await bandChips($)).toContain('cache_age:3m20s')
 })
@@ -175,6 +178,16 @@ test('one failed read at the start still starts the tick', async ($, on) => {
 
   await host.clock.advance(10000)
   expect(times.at(-1)).toBe(1794996210000)
+})
+
+test('an agent\'s session event leaves the facts alone', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  await runStep($, host, { usage: CACHED })
+  await $.classic.SessionStart({ agent_id: 'a1', source: 'fork' })
+  await host.clock.settle()
+
+  expect(await bandChips($)).toContain('cache:80%')
 })
 
 test('a band of ten cells still answers its rows', async ($, on) => {
