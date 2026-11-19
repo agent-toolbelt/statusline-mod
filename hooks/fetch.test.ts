@@ -1,3 +1,4 @@
+import type { On } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
@@ -37,6 +38,12 @@ const ORGANIZATION_2 = {
   status: 200,
   text: '{"account":{"uuid":"u-1","email":"u@example.com","has_claude_max":true},"organization":{"uuid":"o-2"}}',
 }
+// A profile and a config file whose values no other text of a state value holds.
+const PERSON = {
+  status: 200,
+  text: '{"account":{"uuid":"acct-7f3","email":"person@example.com","has_claude_max":true},' +
+    '"organization":{"uuid":"org-2c9","rate_limit_tier":"default_claude_max_20x"}}',
+}
 const USED_23 = { status: 200, text: '{"five_hour":{"utilization":23}}' }
 
 // A session on the stock login of the account `a`.
@@ -66,14 +73,11 @@ const CLAIM = { backoffMs: null, body: null, fetchedAt: null, nextAt: 1794996230
 
 const BEFORE_RELOAD: UsageFacts = {
   credential: 'bearer',
-  loginId: 'a',
+  generation: 7,
   profile: {
-    backoffMs: null,
-    fetchedAt: 1794996200000,
-    identity: { email: 'a@example.com', key: 'a/o-a', plan: 'max', tier: 'default_claude_max_20x' },
-    nextAt: 1794999800000,
+    backoffMs: null, fetchedAt: 1794996100000, nextAt: 1794999700000, plan: 'max', tier: 'default_claude_max_20x',
   },
-  usage: CLAIM,
+  usage: stored(80, 1794996190000),
 }
 
 function stored(percent: number, fetchedAt: number): UsageRecord {
@@ -99,6 +103,18 @@ async function measureWindow($: Engine, kind: string, percentUsed: number): Prom
   await $.session.measure({ changed: ['rateLimits'], context: { window: 1000000 }, rateLimits })
 }
 
+// The usage state as the engine holds it: `first` from before the mod's start, then each value that the mod writes.
+function keepUsage(on: On, first: UsageFacts): void {
+  let held = first
+  on('state.get', (_, e, next) => (e.key === 'usage' ? { value: { value: held, version: 0 } } : next(e)))
+  on('state.set', (_, e, next) => {
+    if (e.key === 'usage') {
+      held = e.value
+    }
+    return next(e)
+  })
+}
+
 test('a stock login sends the two requests with the handle', LINE_ON, async ($, on) => {
   const host = fakeHost(on, STOCK)
   await startSession($, host)
@@ -107,6 +123,28 @@ test('a stock login sends the two requests with the handle', LINE_ON, async ($, 
     { hasHandle: true, headers: BETA, method: 'GET', url: PROFILE },
     { hasHandle: true, headers: BETA, method: 'GET', url: USAGE },
   ])
+})
+
+test('the state holds no email and no id of the account', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, {
+    ...STOCK,
+    answers: { [PROFILE]: PERSON, [USAGE]: USED_23 },
+    files: { [CONFIG]: '{"oauthAccount":{"accountUuid":"acct-7f3","organizationUuid":"org-2c9"}}' },
+  })
+  // Each value that the mod writes to the state, whatever its key.
+  const writes: unknown[] = []
+  on('state.set', (_, e, next) => {
+    writes.push(e.value)
+    return next(e)
+  })
+  await startSession($, host)
+  const written = JSON.stringify(writes)
+
+  expect(await bandText($)).toContain('person@example.com')
+  expect(written).toContain('default_claude_max_20x')
+  expect(written).not.toContain('person@example.com')
+  expect(written).not.toContain('acct-7f3')
+  expect(written).not.toContain('org-2c9')
 })
 
 test('no request leaves from a custom endpoint', LINE_ON, async ($, on) => {
@@ -150,10 +188,36 @@ test('a start behind a gateway empties the usage state of an earlier stock start
 
   expect(held).toEqual({
     credential: 'none',
-    loginId: null,
-    profile: { backoffMs: null, fetchedAt: null, identity: null, nextAt: null },
+    generation: 0,
+    profile: { backoffMs: null, fetchedAt: null, nextAt: null, plan: null, tier: null },
     usage: null,
   })
+})
+
+test('the first round after a reload shows no figure of the earlier state', LINE_ON, async ($, on) => {
+  // The round waits one second in its read of the config file, and then five seconds for the profile.
+  const host = fakeHost(on, {
+    ...STOCK,
+    answers: { [PROFILE]: { ...ACCOUNT_A, delayMs: 5000 }, [USAGE]: USED_23 },
+    readDelayMs: 1000,
+  })
+  keepUsage(on, BEFORE_RELOAD)
+  await startSession($, host)
+  // The state still holds the facts of the earlier start.
+  const atStart = await bandText($)
+  expect(atStart).not.toContain('5h:80%')
+  expect(atStart).not.toContain('Max 20x')
+
+  await host.clock.advance(1000)
+  const during = await bandText($)
+  expect(during).not.toContain('5h:80%')
+  expect(during).not.toContain('Max 20x')
+
+  await host.clock.advance(5000)
+  const after = await bandText($)
+  expect(sent(host, PROFILE)).toBe(1)
+  expect(after).toContain('a@example.com')
+  expect(after).toContain('5h:23%')
 })
 
 test('no request leaves for an API key', LINE_ON, async ($, on) => {
@@ -269,6 +333,25 @@ test('a login switch drops the numbers at once', LINE_ON, async ($, on) => {
   await host.clock.advance(5000)
 })
 
+test('a login change whose start over did not land shows no figure of the earlier login', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: { status: 500, text: '' }, [USAGE]: USED_23 } })
+  // While the switch is on, the engine takes no write of the usage state.
+  let isRefused = false
+  on('state.set', (_, e, next) => (
+    isRefused && e.key === 'usage' ? { value: { isSet: false, version: 0 } } : next(e)
+  ))
+  await startSession($, host)
+  expect(await bandText($)).toContain('5h:23%')
+
+  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"b"}}'
+  host.answers[USAGE] = { status: 500, text: '' }
+  isRefused = true
+  await host.clock.advance(10000)
+  isRefused = false
+  await host.clock.advance(10000)
+  expect(await bandText($)).not.toContain('5h:23%')
+})
+
 test('a login change drops the windows that the client measured', LINE_ON, async ($, on) => {
   const host = fakeHost(on, STOCK)
   await startSession($, host)
@@ -304,6 +387,17 @@ test('the first round keeps a window that the client measured before it', LINE_O
   expect(await bandText($)).toContain('5h:80%')
 })
 
+test('the first round after a reload keeps a window that the client measured during it', LINE_ON, async ($, on) => {
+  // The round waits one second in its read of the config file, and the window arrives in that second.
+  const host = fakeHost(on, { ...STOCK, readDelayMs: 1000, usage: null })
+  keepUsage(on, BEFORE_RELOAD)
+  await startSession($, host)
+  await measureWindow($, 'five_hour', 45)
+  await host.clock.advance(1000)
+
+  expect(await bandText($)).toContain('5h:45%')
+})
+
 test('a start drops a window that the state held before it', LINE_ON, async ($, on) => {
   // The start's own read of the windows has no answer, so nothing measures a window after the start.
   const host = fakeHost(on, { ...STOCK, usage: null })
@@ -331,6 +425,28 @@ test('a profile that names a second account drops the first one\'s numbers', LIN
   await host.clock.advance(5000)
 })
 
+test('a profile answer whose write did not land shows no email of it', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  // While the switch is on, the engine takes no write of the usage state.
+  let isRefused = false
+  on('state.set', (_, e, next) => (
+    isRefused && e.key === 'usage' ? { value: { isSet: false, version: 0 } } : next(e)
+  ))
+  await startSession($, host)
+  // The profile is asked again one hour after the first round.
+  await host.clock.advance(3590000)
+  host.answers[PROFILE] = ACCOUNT_B
+  isRefused = true
+  await host.clock.advance(10000)
+  expect(await bandText($)).not.toContain('b@example.com')
+
+  isRefused = false
+  await host.clock.advance(10000)
+  const after = await bandText($)
+  expect(after).toContain('b@example.com')
+  expect(after).toContain('5h:23%')
+})
+
 test('two organizations of one account keep two records', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: ORGANIZATION_2, [USAGE]: USED_23 } })
   host.store.set(storeKey('u-1/o-1'), stored(80, 1794996200000))
@@ -355,6 +471,15 @@ test('a login to a different organization of the account drops the numbers', LIN
   await host.clock.advance(10000)
   expect(await bandText($)).not.toContain('5h:23%')
   await host.clock.advance(5000)
+})
+
+test('a config file with no account that is gone counts as a login change', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, files: { [CONFIG]: '{}' } })
+  await startSession($, host)
+  delete host.files[CONFIG]
+  await host.clock.advance(10000)
+
+  expect(sent(host, PROFILE)).toBe(2)
 })
 
 test('a session with no identity keeps its numbers to itself', LINE_ON, async ($, on) => {

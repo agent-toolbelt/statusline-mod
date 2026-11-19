@@ -65,19 +65,30 @@ const place = {
   link: null,
 }
 
-const identity = { email: 'user@example.com', key: 'sample', plan: 'max', tier: 'default_claude_max_20x' }
+const email = 'user@example.com'
 
 const usage = {
-  backoffMs: null,
-  body: {
-    fable: { percent: 40, resetsAt: NOW + 3 * DAY },
-    isSpendOff: false,
-    session: { percent: 23, resetsAt: NOW + 130 * MINUTE },
-    spend: { limitCents: 5000, percent: 24, usedCents: 1200 },
-    week: { percent: 61, resetsAt: NOW + 3 * DAY },
+  credential: 'bearer',
+  generation: 1,
+  profile: {
+    backoffMs: null,
+    fetchedAt: NOW - 20 * MINUTE,
+    nextAt: NOW + 40 * MINUTE,
+    plan: 'max',
+    tier: 'default_claude_max_20x',
   },
-  fetchedAt: NOW - 20000,
-  nextAt: NOW + 40000,
+  usage: {
+    backoffMs: null,
+    body: {
+      fable: { percent: 40, resetsAt: NOW + 3 * DAY },
+      isSpendOff: false,
+      session: { percent: 23, resetsAt: NOW + 130 * MINUTE },
+      spend: { limitCents: 5000, percent: 24, usedCents: 1200 },
+      week: { percent: 61, resetsAt: NOW + 3 * DAY },
+    },
+    fetchedAt: NOW - 20000,
+    nextAt: NOW + 40000,
+  },
 }
 
 const agent = {
@@ -166,7 +177,7 @@ function sgrRuns(body) {
 
 function bandLines() {
   const view = mergeUsage(
-    { session: session.liveSession, week: session.liveWeek }, usage, identity, NOW,
+    { session: session.liveSession, week: session.liveWeek }, usage, email, NOW,
     staleAfterMs(FETCH_INTERVAL_SECONDS),
   )
   const hidden = new Set()

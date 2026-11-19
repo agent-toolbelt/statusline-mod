@@ -1,14 +1,14 @@
-import type {
-  FetchedSpend, FetchedWindow, Identity, LiveWindow, UsageBody, UsageFacts, UsageRecord,
-} from '../types/index.d.ts'
+import type { FetchedSpend, FetchedWindow, LiveWindow, UsageBody, UsageFacts, UsageRecord } from '../types/index.d.ts'
 import { derivePlan, planLabel } from './format.ts'
 import type { Json } from './json.ts'
 import { nonEmptyText, number, object, text, time } from './json.ts'
 
+export type Profile = { email: string | null; key: string | null; plan: string | null; tier: string | null }
+
 export const EMPTY_USAGE: UsageFacts = {
   credential: 'none',
-  loginId: null,
-  profile: { backoffMs: null, fetchedAt: null, identity: null, nextAt: null },
+  generation: 0,
+  profile: { backoffMs: null, fetchedAt: null, nextAt: null, plan: null, tier: null },
   usage: null,
 }
 
@@ -72,7 +72,7 @@ export function parseUsage(body: unknown): UsageBody | null {
 }
 
 // Each real profile names an email or a plan, so an answer with neither is taken for an error.
-export function parseProfile(body: unknown): Identity | null {
+export function parseProfile(body: unknown): Profile | null {
   const raw = object(body) ?? {}
   const account = object(raw['account']) ?? {}
   const organization = object(raw['organization']) ?? {}
@@ -215,9 +215,10 @@ function spendMeter(spend: FetchedSpend, fetchedAt: number, isStale: boolean): S
 }
 
 export function mergeUsage(
-  live: { session: LiveWindow | null; week: LiveWindow | null }, record: UsageRecord | null,
-  identity: Identity | null, now: number, staleAfter: number,
+  live: { session: LiveWindow | null; week: LiveWindow | null }, facts: UsageFacts | null, email: string | null,
+  now: number, staleAfter: number,
 ): UsageView {
+  const record = facts?.usage ?? null
   const body = record?.body ?? null
   const fetchedAt = record?.fetchedAt ?? null
   // A fetch time later than `now` gives a negative age, and a negative age would pass for fresh however old the
@@ -226,10 +227,11 @@ export function mergeUsage(
   const spend = body === null || body.isSpendOff || body.spend === null || fetchedAt === null
     ? null
     : spendMeter(body.spend, fetchedAt, isStale)
-  const plan = identity === null || identity.plan === null ? '' : planLabel(identity.plan, identity.tier)
+  const profile = facts?.profile ?? null
+  const plan = profile === null || profile.plan === null ? '' : planLabel(profile.plan, profile.tier)
 
   return {
-    email: identity?.email ?? null,
+    email,
     fable: current(meter(body?.fable ?? null, isStale), now),
     plan: plan === '' ? null : plan,
     session: windowMeter(live.session, body?.session ?? null, isStale, now),

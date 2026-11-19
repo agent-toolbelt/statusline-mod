@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import type { LiveWindow, UsageBody, UsageRecord } from '../types/index.d.ts'
 import {
-  isDue, mergeUsage, nextBackoffMs, parseProfile, parseUsage, readRecord, retryAfterMs, staleAfterMs,
+  EMPTY_USAGE, isDue, mergeUsage, nextBackoffMs, parseProfile, parseUsage, readRecord, retryAfterMs, staleAfterMs,
 } from './usage.ts'
 import type { UsageView } from './usage.ts'
 
@@ -23,13 +23,15 @@ function record(known: Partial<UsageBody>, fetchedAt: number): UsageRecord {
 }
 
 function merged(liveSession: LiveWindow | null, known: Partial<UsageBody>, fetchedAt: number, now: number): UsageView {
-  return mergeUsage({ session: liveSession, week: null }, record(known, fetchedAt), null, now, 120000)
+  const facts = { ...EMPTY_USAGE, usage: record(known, fetchedAt) }
+
+  return mergeUsage({ session: liveSession, week: null }, facts, null, now, 120000)
 }
 
 function isStale(age: number, staleAfter: number): boolean | undefined {
   const fetched = record({ session: { percent: 5, resetsAt: null } }, NOW - age)
 
-  return mergeUsage(NO_LIVE, fetched, null, NOW, staleAfter).session?.isStale
+  return mergeUsage(NO_LIVE, { ...EMPTY_USAGE, usage: fetched }, null, NOW, staleAfter).session?.isStale
 }
 
 test('a window ends at its reset time, and a lapsed engine window yields to the fetched one', () => {

@@ -1,6 +1,7 @@
 import type { EngineInterface, MatchedHook } from 'claude-code'
 
 import type { EnvFacts, SessionFacts, UsageFacts } from '../types/index.d.ts'
+import { accountOf } from './fetch.ts'
 import {
   composeLine, PLACE_DROP, placeChips, SESSION_DROP, sessionChips, USAGE_DROP, USAGE_GLYPH, usageChips,
 } from './lines.ts'
@@ -17,15 +18,17 @@ type ListHook = MatchedHook<'ui.render', { readonly component: 'AbovePromptList'
 // the edge of the band's column.
 const CONTROL_CELLS = 5
 
-// The fetched numbers and the identity belong to the stock login. Elsewhere the engine's own windows alone can open
-// the line.
+// The fetched facts and the email belong to the stock login, and to the login that the usage round's memory names:
+// after a reload, or after a write that did not land, the state's facts can be a different login's. Elsewhere the
+// engine's own windows alone can open the line.
 function usageView(usage: UsageFacts, facts: SessionFacts, env: EnvFacts, now: number, options: Options): UsageView {
   const isStock = !env.isCustomEndpoint && usage.credential === 'bearer'
+  const account = isStock ? accountOf(usage) : null
 
   return mergeUsage(
     { session: facts.liveSession, week: facts.liveWeek },
-    isStock ? usage.usage : null,
-    isStock ? usage.profile.identity : null,
+    account === null ? null : usage,
+    account === null ? null : account.email,
     now,
     staleAfterMs(options.usageIntervalSeconds),
   )

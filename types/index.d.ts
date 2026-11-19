@@ -56,12 +56,12 @@ export type UsageBody = {
   spend: FetchedSpend | null
   week: FetchedWindow | null
 }
-export type Identity = { email: string | null; key: string | null; plan: string | null; tier: string | null }
 export type ProfileState = {
   backoffMs: number | null
   fetchedAt: number | null
-  identity: Identity | null
   nextAt: number | null
+  plan: string | null
+  tier: string | null
 }
 export type UsageRecord = {
   backoffMs: number | null
@@ -71,7 +71,7 @@ export type UsageRecord = {
 }
 export type UsageFacts = {
   credential: Credential
-  loginId: string | null          // the account id of the client's config file, a change detector alone
+  generation: number              // raised with each start over and each profile answer
   profile: ProfileState
   usage: UsageRecord | null
 }
