@@ -549,6 +549,18 @@ test('a config file of a new size and the same change time is read again', LINE_
   expect(sent(host, PROFILE)).toBe(2)
 })
 
+test('a config file that is back after a round without it is read again', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  delete host.files[CONFIG]
+  await host.clock.advance(10000)
+  // Put back with no rewrite, so the file has the size and the change time of the first read.
+  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"a"}}'
+  await host.clock.advance(10000)
+
+  expect(host.reads.filter(path => path === CONFIG)).toEqual([CONFIG, CONFIG])
+})
+
 test('a second rewrite inside the same tick of the file clock is read', LINE_ON, async ($, on) => {
   const host = fakeHost(on, STOCK)
   await startSession($, host)

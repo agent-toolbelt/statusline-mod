@@ -147,12 +147,24 @@ test('a stored value of a foreign shape reads as no record', () => {
 test('a stored record gives the fields that this version knows alone', () => {
   const known = {
     backoffMs: null,
-    body: { fable: null, isSpendOff: false, session: { percent: 23, resetsAt: null }, spend: null, week: null },
+    body: {
+      fable: { percent: 40, resetsAt: null },
+      isSpendOff: false,
+      session: { percent: 23, resetsAt: null },
+      spend: { limitCents: 5000, percent: 24, usedCents: 1200 },
+      week: { percent: 61, resetsAt: SOON },
+    },
     failure: null,
     fetchedAt: NOW,
     nextAt: SOON,
   }
-  const session = { email: 'a@example.com', percent: 23, resetsAt: null }
+  const stored = {
+    fable: { email: 'a@example.com', percent: 40, resetsAt: null },
+    isSpendOff: false,
+    session: { email: 'a@example.com', percent: 23, resetsAt: null },
+    spend: { email: 'a@example.com', limitCents: 5000, percent: 24, usedCents: 1200 },
+    week: { email: 'a@example.com', percent: 61, resetsAt: SOON },
+  }
 
-  expect(readRecord({ ...known, body: { ...known.body, session }, owner: 'a@example.com' })).toEqual(known)
+  expect(readRecord({ ...known, body: stored, owner: 'a@example.com' })).toEqual(known)
 })

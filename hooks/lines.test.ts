@@ -172,6 +172,14 @@ test('the first chip shown carries the glyph, whose cells count against the widt
     .toEqual(['usage_session'])
 })
 
+test('a usage line that is too wide keeps its failure chip', () => {
+  const chips = usageChips(usageView({ failure: { route: 'usage', status: 503 }, session: SESSION_23 }), 0)
+
+  // `5h:23% │ usage:503` is 18 cells, and the glyph takes two more. The glyph and `usage:503` alone take 11, so at 5
+  // cells the chip stays only where the drop order never names it.
+  expect(composeLine(chips, new Set(), 5, USAGE_DROP, USAGE_GLYPH).map(chip => chip.name)).toEqual(['usage_error'])
+})
+
 test('a budget below zero draws nothing', () => {
   expect(composeLine(usageChips(MAX, 0), new Set(), 1, USAGE_DROP, USAGE_GLYPH)).toEqual([])
 })
