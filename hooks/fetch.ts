@@ -7,7 +7,7 @@ import { forgetLogin, readLoginId } from './login.ts'
 import type { Options } from './options.ts'
 import { readUsage, updateSession, writeUsage } from './state.ts'
 import {
-  EMPTY_USAGE, isDue, nextBackoffMs, parseProfile, parseUsage, readRecord, retryAfterMs, storeKey,
+  EMPTY_USAGE, isDue, keepOwnBody, nextBackoffMs, parseProfile, parseUsage, readRecord, retryAfterMs, storeKey,
 } from './usage.ts'
 
 const ONE_HOUR = 3600000
@@ -164,8 +164,9 @@ async function askUsage(
   const address = key === null ? null : storeKey(key)
   const shared = address === null ? null : readRecord(await $.store.get(address))
   // The store has no usable record for numbers that this session fetched before it had a key. Without them the first
-  // round with a key would ask before its time, and a failed answer would write a record with no body.
-  const record = shared ?? facts.usage
+  // round with a key would ask before its time, and a failed answer would write a record with no body. Beside a
+  // stored record with no body they stay as well, under that record's schedule.
+  const record = shared === null ? facts.usage : keepOwnBody(shared, facts.usage)
   if (!isDue(record?.nextAt ?? null, now, Math.max(intervalMs, ONE_HOUR))) {
     if (address !== null) {
       await writeUsage($, { ...facts, usage: record })
@@ -184,14 +185,16 @@ async function askUsage(
   await (address === null ? writeUsage($, { ...facts, usage: claim }) : $.store.set(address, claim))
   const answer = await send($, 'usage', handle)
   const answeredAt = await $.clock.now()
-  // A stored fetch time after this request's start marks numbers that a second session fetched while the answer was
-  // on its way, and those are the newer ones. The claim of this session can show such a time too: it keeps the time
-  // of the fetch before it, which lies after `now` where the machine's clock has moved backwards. A time equal to
-  // the claim's is thus no second session's fetch.
+  const own = settled(record, answer, now, answeredAt, intervalMs)
+  // A stored fetch time that differs from the claim's marks numbers that a second session fetched since the claim.
+  // Those with a fetch time after this request's start are the newer ones, and where this session's answer failed,
+  // each of them is: a failed request must not write over a good answer. The claim of this session can show a time
+  // after `now` too: it keeps the time of the fetch before it, which lies after `now` where the machine's clock has
+  // moved backwards. A time equal to the claim's is thus no second session's fetch.
   const latest = address === null ? null : readRecord(await $.store.get(address))
-  const isNewer = latest !== null && latest.fetchedAt !== null && latest.fetchedAt > now &&
-    latest.fetchedAt !== claim.fetchedAt
-  const final = isNewer ? latest : settled(record, answer, now, answeredAt, intervalMs)
+  const isNewer = latest !== null && latest.fetchedAt !== null && latest.fetchedAt !== claim.fetchedAt &&
+    (latest.fetchedAt > now || own.failure !== null)
+  const final = isNewer ? latest : own
   if (address !== null && !isNewer) {
     await $.store.set(address, final)
   }

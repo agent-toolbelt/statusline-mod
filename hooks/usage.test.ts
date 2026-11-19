@@ -2,7 +2,8 @@ import { expect, test } from 'claude-code/testing'
 
 import type { LiveWindow, UsageBody, UsageRecord } from '../types/index.d.ts'
 import {
-  EMPTY_USAGE, isDue, mergeUsage, nextBackoffMs, parseProfile, parseUsage, readRecord, retryAfterMs, staleAfterMs,
+  EMPTY_USAGE, isDue, keepOwnBody, mergeUsage, nextBackoffMs, parseProfile, parseUsage, readRecord, retryAfterMs,
+  staleAfterMs,
 } from './usage.ts'
 import type { UsageView } from './usage.ts'
 
@@ -167,4 +168,16 @@ test('a stored record gives the fields that this version knows alone', () => {
   }
 
   expect(readRecord({ ...known, body: stored, owner: 'a@example.com' })).toEqual(known)
+})
+
+test('a shared record with no body takes the session\'s own body and fetch time alone', () => {
+  const window = { session: { percent: 23, resetsAt: null } }
+  const own: UsageRecord = { backoffMs: 120000, body: body(window), failure: 500, fetchedAt: NOW, nextAt: SOON }
+  const failed: UsageRecord = { backoffMs: 240000, body: null, failure: 403, fetchedAt: null, nextAt: LATER }
+  const fetched = record({ session: { percent: 40, resetsAt: null } }, SOON)
+
+  expect(keepOwnBody(failed, own)).toEqual({
+    backoffMs: 240000, body: body(window), failure: 403, fetchedAt: NOW, nextAt: LATER,
+  })
+  expect(keepOwnBody(fetched, own)).toEqual(fetched)
 })

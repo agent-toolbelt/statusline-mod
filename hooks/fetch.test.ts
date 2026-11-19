@@ -709,6 +709,24 @@ test('numbers fetched with no identity outlast the first round with a key', LINE
   expect(after).toContain('5h:23%')
 })
 
+test('numbers fetched with no identity outlast a stored record with no body', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: { status: 500, text: '' }, [USAGE]: USED_23 } })
+  await startSession($, host)
+  expect(await bandText($)).toContain('5h:23%')
+
+  // A second session's failed request under the key of this session's profile, with its next try three minutes after
+  // the clock's start.
+  host.store.set(storeKey('a/o-a'), {
+    backoffMs: 120000, body: null, failure: 403, fetchedAt: null, nextAt: 1794996380000,
+  })
+  host.answers[PROFILE] = ACCOUNT_A
+  // The profile is asked again two minutes after its failure.
+  await host.clock.advance(120000)
+  const after = await bandText($)
+  expect(after).toContain('5h:23%')
+  expect(after).not.toContain('usage:403')
+})
+
 test('a profile that names no organization keeps the numbers in the session', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: NO_ORGANIZATION, [USAGE]: USED_23 } })
   await startSession($, host)
@@ -805,6 +823,19 @@ test('a newer stored answer wins over this session\'s late one', LINE_ON, async 
   await host.clock.advance(5000)
 
   expect(host.store.get(storeKey('a/o-a'))).toEqual(stored(40, 1794996201000))
+})
+
+test('a stored answer that started first outlasts this session\'s failed request', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, {
+    ...STOCK,
+    answers: { [PROFILE]: ACCOUNT_A, [USAGE]: { delayMs: 5000, status: 500, text: '' } },
+  })
+  await startSession($, host)
+  // A second session's answer to a request that it sent one second before this session sent its own.
+  host.store.set(storeKey('a/o-a'), stored(40, 1794996199000))
+  await host.clock.advance(5000)
+
+  expect(host.store.get(storeKey('a/o-a'))).toEqual(stored(40, 1794996199000))
 })
 
 test('a clock that went back does not discard this session\'s answers', LINE_ON, async ($, on) => {
