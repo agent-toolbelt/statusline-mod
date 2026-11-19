@@ -298,8 +298,18 @@ now counts as a difference, also where that file named no account. On a differen
 and starts over: it drops the email, the plan and the figures it holds, and the round goes on like the first round of a
 session. Where the login before was a subscription login, the mod also drops the two windows that the client measured
 for it, so that line 3 shows the fetched windows of a new subscription login until the client reports its own again. The
-mod drops the fetched figures and the two windows in the same way where the two ids did not change and the hourly
-profile answer names a different account, email or organization than the answer before it.
+mod drops the fetched figures and the two windows in the same way where the two ids did not change and a profile answer
+names a different account, email or organization than the answer before it.
+
+The mod also compares the two ids of the file with the account id and the organization id of the profile answer.
+According to its code, Claude Code 2.1.328 writes the file's two ids from its own answer of the profile route, so with
+that version the ids are equal for the login that the file names. While the config file names the two ids of the profile
+answer, the mod asks the profile route once an hour, and the session shares its usage answer in the way that "The store"
+describes. The mod sees a switch between two subscription logins only through the file and through the next profile
+answer. Until one of the two shows the switch, a session that shares its answer writes the figures of the new login to
+the record of the earlier one, and its line 3 can show those figures beside the email and the plan of the earlier login.
+The file can show the switch late or not at all, and the next profile answer can be up to an hour away, or more while
+that route fails.
 
 While the mod cannot read the file at all, as with a file above 32 MiB, a file whose text is no JSON object or a missing
 file, it cannot see a change of the login there. A switch between two subscription logins then shows only in the answer
@@ -312,12 +322,19 @@ the client measured, so line 3 shows the fetched windows of the new login until 
 such a round the mod also keeps the usage answer in the session state alone, because in the store the figures of a
 second login would land under the key of the first.
 
+While the config file does not name the two ids of the profile answer, the mod asks the profile route once per fetch
+interval, and once an hour where the interval is longer than that. As it does for a file that it cannot read, it keeps
+the email and the plan of the last good profile answer on the line, and it keeps the usage answer in the session state
+alone. Examples are a config file with no `oauthAccount`, a credential of a login other than the one in the config file
+and a login change that the profile answer already shows while the config file still names the earlier login.
+
 **The requests.** In a session that runs on the client's own subscription login, the mod sends up to two requests, each
 a `GET` with the header `anthropic-beta: oauth-2025-04-20` and the handle:
 
 - `https://api.anthropic.com/api/oauth/profile`, once an hour, after a change of the login and after a reload of the
   mod, for the email and the id of the account, the id and the rate limit tier of its organization, and the plan. While
-  the mod cannot read the config file, this request leaves once per fetch interval where that is shorter than an hour.
+  the config file does not name the two ids of the profile answer, or the mod cannot read the file, this request leaves
+  once per fetch interval where that is shorter than an hour.
 - `https://api.anthropic.com/api/oauth/usage`, once per fetch interval, for the spend and the windows
 
 Neither route is part of a documented API, so the mod cannot rely on either one to stay as it is.
@@ -354,13 +371,16 @@ does so with the usage line off as well.
 **The store.** The mod also keeps the answer of the usage route in the plugin's store, a JSON file under the client's
 configuration directory. The key holds the account's id, or its email where the profile names no id, and the
 organization's id. A profile that names no organization gives no key. The sessions of one account and organization share
-the record. A session writes the time of its next try into the record before it asks, and a second session that reads
-the record after that write asks nothing until that time. The store has no write that tests a value first, so two
-sessions that find the record due at the same moment can both ask. The record holds the present backoff, the reset times
-and shares of the windows, the spend figures, the time of the fetch and the time of the next try. While the usage route
-fails, the record also holds the status of that route's last failed request. The answer stays in the session state alone
-while the mod cannot read the config file, and while it has no key for the store: the profile names no organization, or
-the profile route has named no account yet.
+the record, each one only while its config file names the two ids of its profile answer. A session writes the time of
+its next try into the record before it asks, and a second session that reads the record after that write asks nothing
+until that time. The store has no write that tests a value first, so two sessions that find the record due at the same
+moment can both ask. The record holds the present backoff, the reset times and shares of the windows, the spend figures,
+the time of the fetch and the time of the next try. While the usage route fails, the record also holds the status of
+that route's last failed request. A session writes new figures to the record only from a good answer to the usage
+request of the same round. Figures that it fetched earlier, while it shared no record, never reach the record. The
+answer stays in the session state alone while the config file does not name the two ids of the profile answer, while the
+mod cannot read the file, and while the mod has no key for the store: the profile names no organization, or the profile
+route has named no account yet.
 
 ### When no request leaves
 
