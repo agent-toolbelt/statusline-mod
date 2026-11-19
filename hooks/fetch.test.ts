@@ -747,6 +747,29 @@ test('figures fetched before the first profile answer stay out of the shared rec
   expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: null, failure: 500, fetchedAt: null })
 })
 
+test('a failed request keeps the stored figures in the shared record', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  host.answers[USAGE] = { status: 500, text: '' }
+  // The usage route is due one interval after the first fetch, and that request fails.
+  await host.clock.advance(60000)
+
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({
+    body: { session: { percent: 23 } }, failure: 500, fetchedAt: 1794996200000,
+  })
+})
+
+test('a second failure in a row waits four minutes under a shared record', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: ACCOUNT_A, [USAGE]: { status: 500, text: '' } } })
+  await startSession($, host)
+  // The first failure waits two minutes, so the second request leaves at 120 seconds and the third at 360.
+  await host.clock.advance(350000)
+  expect(sent(host, USAGE)).toBe(2)
+
+  await host.clock.advance(10000)
+  expect(sent(host, USAGE)).toBe(3)
+})
+
 test('numbers fetched with no identity outlast a stored record with no body', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: { status: 500, text: '' }, [USAGE]: USED_23 } })
   await startSession($, host)
