@@ -75,6 +75,22 @@ test('the state holds the origin\'s link and no part of its address', async ($, 
   expect(place?.link).toEqual({ name: 'app', webUrl: 'https://github.com/acme/app' })
 })
 
+test('a read that finds the same place writes no place', async ($, on) => {
+  const host = fakeHost(on, { cwd: '/w/app', dirs: ['/w/app'], git: CLEAN })
+  let writes = 0
+  on('state.set', (_, e, next) => {
+    if (e.key === 'place') {
+      writes += 1
+    }
+    return next(e)
+  })
+  await startSession($, host)
+  await host.clock.advance(20000)
+
+  expect(gitReads(host)).toBe(3)
+  expect(writes).toBe(1)
+})
+
 test('a removed directory keeps its name and branch and loses its counts', async ($, on) => {
   const host = fakeHost(on, { cwd: '/w/app', dirs: ['/w/app'], git: { ...CLEAN, status: `${STATUS}? a.ts\n? b.ts\n` } })
   await startSession($, host)

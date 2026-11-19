@@ -1,5 +1,11 @@
 export type Json = Readonly<Record<string, unknown>>
 
+// The state holds JSON data, so two values with the same text are the same value. Keys in a different order read as a
+// change, which costs one write and never keeps a stale value.
+export function isSame(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
 export function nonEmptyText(value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null
 }

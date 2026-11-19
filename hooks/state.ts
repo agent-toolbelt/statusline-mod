@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type { AgentFacts, EnvFacts, PlaceFacts, SessionFacts, UsageFacts } from '../types/index.d.ts'
+import { isSame } from './json.ts'
 import { EMPTY_USAGE } from './usage.ts'
 
 export const EMPTY_SESSION: SessionFacts = {
@@ -48,6 +49,12 @@ const place = atom(PLACE, null)
 const session = atom(SESSION, EMPTY_SESSION)
 const usage = atom(USAGE, EMPTY_USAGE)
 
+// Each write draws the band again, so a value that the state holds already is not written. A read that fails says
+// nothing of the held value, and the write goes ahead.
+async function isHeld<T>(held: Promise<T>, value: T): Promise<boolean> {
+  return held.then(current => isSame(current, value), () => false)
+}
+
 export async function readAgents($: EngineInterface): Promise<AgentFacts> {
   return read($, agents)
 }
@@ -77,7 +84,9 @@ export async function updateSession($: EngineInterface, change: (facts: SessionF
 }
 
 export async function writeAgents($: EngineInterface, facts: AgentFacts): Promise<void> {
-  await $.state.set(AGENTS, facts)
+  if (!(await isHeld(read($, agents), facts))) {
+    await $.state.set(AGENTS, facts)
+  }
 }
 
 export async function writeEnv($: EngineInterface, facts: EnvFacts): Promise<void> {
@@ -89,9 +98,13 @@ export async function writeNow($: EngineInterface, time: number): Promise<void> 
 }
 
 export async function writePlace($: EngineInterface, facts: PlaceFacts | null): Promise<void> {
-  await $.state.set(PLACE, facts)
+  if (!(await isHeld(read($, place), facts))) {
+    await $.state.set(PLACE, facts)
+  }
 }
 
 export async function writeUsage($: EngineInterface, facts: UsageFacts): Promise<void> {
-  await $.state.set(USAGE, facts)
+  if (!(await isHeld(read($, usage), facts))) {
+    await $.state.set(USAGE, facts)
+  }
 }

@@ -262,6 +262,22 @@ test('a start during a read gives one more read', async ($, on) => {
   expect(await rowBody($, host, { cwd: '/w/third', id: 'a3' })).toContain('⎇ third/feat/y')
 })
 
+test('a read that finds the same agents writes no agents', async ($, on) => {
+  const host = fakeHost(on, { ...ELSEWHERE, agents: [agentInfo({ cwd: '/w/other' })] })
+  let writes = 0
+  on('state.set', (_, e, next) => {
+    if (e.key === 'agents') {
+      writes += 1
+    }
+    return next(e)
+  })
+  await startSession($, host)
+  await host.clock.advance(20000)
+
+  expect(host.listReads).toBe(2)
+  expect(writes).toBe(1)
+})
+
 test('a nested row is fit to its level in the agent list', { options: { hidden_agent_chips: 'elapsed' } },
   async ($, on) => {
     const host = fakeHost(on, {

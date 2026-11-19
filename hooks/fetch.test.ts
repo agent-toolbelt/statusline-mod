@@ -266,6 +266,23 @@ test('two rounds in one interval send one usage request', LINE_ON, async ($, on)
   expect(sent(host, USAGE)).toBe(2)
 })
 
+test('a round inside the interval writes no usage', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  let writes = 0
+  on('state.set', (_, e, next) => {
+    if (e.key === 'usage') {
+      writes += 1
+    }
+    return next(e)
+  })
+  await startSession($, host)
+  const atStart = writes
+  await host.clock.advance(30000)
+
+  expect(atStart).toBeGreaterThan(0)
+  expect(writes).toBe(atStart)
+})
+
 test('a tick during a slow round sends no second request', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: { ...ACCOUNT_A, delayMs: 15000 }, [USAGE]: USED_23 } })
   await startSession($, host)
