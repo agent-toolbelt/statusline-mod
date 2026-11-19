@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import {
   detectState, isDefaultBranch, isSubmoduleDir, parseCommonDir, parseGitFile, parseHead, parseRemote, parseStatus,
-  parseSync, resolvePath,
+  parseSync, remoteNames, resolvePath,
 } from './git.ts'
 
 test('the status counts untracked, renamed and unmerged entries', () => {
@@ -53,6 +53,15 @@ test('a remote address gives a web address with no credential', () => {
   expect(parseRemote('https://user:token@github.com/acme/app')).toEqual(app)
   expect(parseRemote('ssh://git@github.com:2222/acme/app.git')).toEqual(app)
   expect(parseRemote('/srv/git/app.git')).toBeNull()
+})
+
+test('a remote\'s name of the config never leaves the git directory', () => {
+  // The config doubles each backslash of a name, so the third remote is named `..\..\x`.
+  const config = '[remote "origin"]\n\turl = git@github.com:acme/app.git\n' +
+    '[remote "../../x"]\n\turl = /srv/x\n' +
+    '[remote "..\\\\..\\\\x"]\n\turl = /srv/x\n'
+
+  expect(remoteNames(config)).toEqual(['origin'])
 })
 
 test('the head file names a branch, a detached head or nothing', () => {

@@ -190,8 +190,8 @@ export function remoteNames(config: string): string[] {
   for (const line of config.split(/\r?\n/)) {
     const quoted = /^\s*\[\s*remote\s+(".*")\s*\]\s*$/.exec(line)?.[1]
     const name = quoted === undefined ? null : unquote(quoted)
-    // A `..` part would take the read of the head file out of `refs/remotes`.
-    if (name !== null && name !== '' && !name.split('/').includes('..') && !names.includes(name)) {
+    // A `..` part would take the read of the head file out of `refs/remotes`, and Windows splits a path at `\` too.
+    if (name !== null && name !== '' && !name.split(/[\\/]/).includes('..') && !names.includes(name)) {
       names.push(name)
     }
   }
