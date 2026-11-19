@@ -668,6 +668,15 @@ test('a round whose config file changed between two parts inside one tick asks n
   expect(host.requests).toEqual([])
 })
 
+test('a round whose config file in parts held still inside one tick asks its routes', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  // Written as the session starts, so the first round reads the file inside the 2 seconds after its change time.
+  rewrite(host, CONFIG, splitConfig('a', 'o-a'))
+  await startSession($, host)
+
+  expect(host.requests.map(request => request.url)).toEqual([PROFILE, USAGE])
+})
+
 test('a config file that names no account stays read', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...STOCK, files: { [CONFIG]: '{}' } })
   await startSession($, host)
