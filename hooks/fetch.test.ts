@@ -539,6 +539,14 @@ test('a config file that did not change is read one time', LINE_ON, async ($, on
   expect(host.reads.filter(path => path === CONFIG)).toEqual([CONFIG])
 })
 
+test('a config file that is no JSON object and did not change is read one time', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, files: { [CONFIG]: '{"oauthAccount":' } })
+  await startSession($, host)
+  await host.clock.advance(20000)
+
+  expect(host.reads.filter(path => path === CONFIG)).toEqual([CONFIG])
+})
+
 test('a config file of a new size and the same change time is read again', LINE_ON, async ($, on) => {
   const host = fakeHost(on, STOCK)
   await startSession($, host)
@@ -629,6 +637,8 @@ test('a config file that is no JSON counts as not read', LINE_ON, async ($, on) 
   await startSession($, host)
 
   expect(await bandText($)).toContain('5h:23%')
+  // The usage route is due again one interval after the first fetch, and that round takes its read from the cache.
+  await host.clock.advance(60000)
   expect([...host.store.keys()]).toEqual([])
 })
 

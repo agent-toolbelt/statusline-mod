@@ -14,9 +14,10 @@ export type LoginRead = { id: string | null; isRead: boolean }
 
 const NOT_READ: LoginRead = { id: null, isRead: false }
 
-// The last read that saw one settled version of the file. The id stays out of the state, which each installed mod
+// The last read that saw one settled version of the file. A text that is no JSON object gives the same answer until
+// the file changes, so the record keeps that read as well. The id stays out of the state, which each installed mod
 // reads with one call, so a reload of the mod reads the file one time.
-let lastRead: { changedAt: number; id: string | null; size: number } | null = null
+let lastRead: { changedAt: number; login: LoginRead; size: number } | null = null
 
 export function forgetLogin(): void {
   lastRead = null
@@ -71,7 +72,7 @@ export async function readLoginId($: EngineInterface, configPath: string | null)
     return notRead()
   }
   if (lastRead !== null && lastRead.size === before.size && lastRead.changedAt === before.mtimeMs) {
-    return { id: lastRead.id, isRead: true }
+    return lastRead.login
   }
   if (before.size > LARGEST_FILE_BYTES) {
     return notRead()
@@ -90,9 +91,7 @@ export async function readLoginId($: EngineInterface, configPath: string | null)
   const login = parseLogin(text)
   // On a file system with a coarse clock a later write could carry the same change time, so a read that close to the
   // change keeps no record and the next call reads the file again.
-  lastRead = login.isRead && readAt - before.mtimeMs >= SETTLED_MS
-    ? { changedAt: before.mtimeMs, id: login.id, size: before.size }
-    : null
+  lastRead = readAt - before.mtimeMs >= SETTLED_MS ? { changedAt: before.mtimeMs, login, size: before.size } : null
 
   return login
 }
