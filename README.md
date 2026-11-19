@@ -297,11 +297,17 @@ account the mod has no key for the store, and the answer stays in the session st
 - `usage_fetch_interval_seconds` is zero.
 - `usage_line` is off.
 
-With `usage_line` off or the interval at zero the mod runs no usage round: it reads neither the config file nor the
-store, and it empties the usage figures in its state. A record in the store stays, because a second session may still
-use it. In each other case of the list the mod still reads the two ids from the config file. While
-`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set, the mod still asks for its requests, and the client refuses each
-request that carries the handle.
+With `usage_line` off or the interval at zero the mod runs no usage round: it asks for no handle, reads neither the
+config file nor the store, and empties the usage figures in its state. A record in the store stays, because a second
+session may still use it.
+
+On Bedrock, on Vertex and at an `ANTHROPIC_BASE_URL` other than the two addresses above, a round ends before the mod
+asks for the handle. With an API key or with no login it ends right after that ask. The mod then keeps the kind of the
+credential in its state and drops the identity and the figures of a subscription login that the session had before. In
+these cases the mod reads neither the config file nor the store.
+
+While `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set, a round on a subscription login runs in full: the mod reads the
+two ids from the config file and asks for its requests, and the client refuses each request that carries the handle.
 
 ## Limitations
 

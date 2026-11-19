@@ -82,10 +82,14 @@ export type FakeHost = {
   files: Record<string, string>
   // What each git call answers, read at each call.
   git: GitAnswers
+  // How many times the mod asked for the handle of the session's credential.
+  handleAsks: number
   // How many times the mod read the agent list.
   listReads: number
   // What `session.model` answers, read at each call.
   model: string
+  // The path of each file read that the mod asked for, oldest first.
+  reads: string[]
   // How long a process waits for the clock, read at each call, so a test can raise events while a git read is under
   // way.
   runDelayMs: number
@@ -152,8 +156,10 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
     drawnRows: [],
     files: { ...options.files },
     git: { ...options.git },
+    handleAsks: 0,
     listReads: 0,
     model: options.model ?? 'claude-fable-5-2',
+    reads: [],
     requests: [],
     runDelayMs: 0,
     runs: [],
@@ -178,9 +184,10 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
     host.store.delete(e.key)
     return { value: undefined }
   })
-  on('session.authorize', () => ({
-    value: host.credential === null ? null : { handle: HANDLE, kind: host.credential },
-  }))
+  on('session.authorize', () => {
+    host.handleAsks += 1
+    return { value: host.credential === null ? null : { handle: HANDLE, kind: host.credential } }
+  })
   on('http.fetch', async (_, e) => {
     const { auth, headers = {}, method = 'GET' } = e.init ?? {}
     host.requests.push({ hasHandle: auth === HANDLE, headers: { ...headers }, method, url: e.url })
@@ -275,6 +282,7 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
     value: { isLink: false, kind: 'file', mtimeMs: 0, size: fileBytes(files, e.path).length },
   }))
   on('fs.read', async (_, e) => {
+    host.reads.push(e.path)
     const bytes = fileBytes(files, e.path)
     if (readDelayMs > 0) {
       await clock.sleep(readDelayMs)

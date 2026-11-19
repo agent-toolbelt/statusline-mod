@@ -160,19 +160,28 @@ async function runRound($: EngineInterface, options: Options): Promise<void> {
     }
     return
   }
+  // A round that cannot ask has no use for the handle or for the ids of the config file, so each one is asked for
+  // only once the checks before it have passed.
   const env = await readEnv($)
+  if (env.isCustomEndpoint) {
+    return
+  }
   // The handle stays in this round, so it reaches no state, no store and no log.
   const authorization = await $.session.authorize().catch(() => null)
   const credential: Credential = authorization?.kind ?? 'none'
+  if (authorization === null || authorization.kind !== 'bearer') {
+    // The identity and the numbers of an earlier subscription login must not outlast it.
+    if (credential !== facts.credential) {
+      await writeUsage($, { ...EMPTY_USAGE, credential })
+    }
+    return
+  }
   const loginId = await readLoginId($, env.configPath)
   let current = facts
   // An identity or a record of the earlier login must not stay beside the new one, so both go in one write.
   if (credential !== facts.credential || loginId !== facts.loginId) {
     current = { ...EMPTY_USAGE, credential, loginId }
     await writeUsage($, current)
-  }
-  if (env.isCustomEndpoint || authorization === null || authorization.kind !== 'bearer') {
-    return
   }
   current = await askProfile($, current, authorization.handle)
   await askUsage($, current, authorization.handle, options.usageIntervalSeconds * 1000)

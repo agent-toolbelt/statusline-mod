@@ -104,6 +104,21 @@ test('no request leaves for an API key', LINE_ON, async ($, on) => {
   expect(host.requests).toEqual([])
 })
 
+test('a session on a custom endpoint asks for no handle and reads no config file', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, GATEWAY)
+  await startSession($, host)
+
+  expect(host.handleAsks).toBe(0)
+  expect(host.reads).not.toContain(CONFIG)
+})
+
+test('a session with an API key reads no config file', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, credential: 'api-key' })
+  await startSession($, host)
+
+  expect(host.reads).not.toContain(CONFIG)
+})
+
 test('no request leaves with the line off', async ($, on) => {
   const host = fakeHost(on, STOCK)
   await startSession($, host)
