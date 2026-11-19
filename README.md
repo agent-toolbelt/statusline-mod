@@ -1,20 +1,19 @@
 # claude-statusline-mod
 
-A mod for Claude Code that draws a status line in the band above the prompt and one row for each running agent in the
-agent list. The status line shows how full the context is, how much of the last request the prompt cache served, how old
-that cache is, the model, the effort and the state of the git repository. The option `usage_line` adds a third line with
-the usage limits of the subscription.
+`claude-statusline-mod` is a mod for Claude Code, which this document calls the client. The mod draws a status line in
+the band above the prompt, and it fills the row of each running subagent in the client's agent list. Both are made of
+chips. A chip is a short colored text for one fact, such as `cache:97%` for the share of the last request that the
+prompt cache served.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/band-dark.svg">
   <img src="assets/band-light.svg" alt="The three lines of the status line with sample data">
 </picture>
 
-The picture shows the three lines with sample data. The mod hides a chip that has no data and draws no line that has no
-chip, so a clean checkout of a default branch has a second line of one chip.
+The picture shows the status line with sample data. Its third line, the usage limits, needs the option `usage_line`. The
+mod leaves out a chip whose fact it does not have, and a line that has no chip.
 
-While agents run, the mod writes the row of each one in the agent list: the agent's name, its branch where that differs
-from the session's, what it does at the moment, its context, its run time, its model and its effort.
+The next picture shows the row of one subagent, with sample data as well.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/agent-row-dark.svg">
@@ -23,10 +22,11 @@ from the session's, what it does at the moment, its context, its run time, its m
 
 ## Requirements
 
-- Claude Code 2.1.326 or later
-- `git` on the path, for the git chips
+The mod needs Claude Code 2.1.326 or later. The client loads the mod's TypeScript files as they are, so the install
+builds nothing.
 
-The client loads the mod's TypeScript files as they are, so the install builds nothing.
+The mod runs the `git` command to read a repository. "Limitations" says what line 2 still shows on a machine that has no
+`git`.
 
 ## Install
 
@@ -57,7 +57,7 @@ The options are the plugin's settings in the client. Change them in `/plugin` or
 | `hidden_agent_chips` | string | empty | Chip names of the agent rows to hide, separated by commas. |
 | `hidden_chips` | string | empty | Chip names of the status line to hide, separated by commas. |
 | `links` | boolean | `true` | Make the branch chip a link to the repository's web page. |
-| `usage_fetch_interval_seconds` | number | `60` | Seconds between two fetches of the usage limits. Zero stops the fetches. |
+| `usage_fetch_interval_seconds` | number | `60` | Seconds between two fetches of the usage limits. Zero stops them. |
 | `usage_line` | boolean | `false` | Draw a third line with the usage limits of the subscription. |
 
 `hidden_chips` and `hidden_agent_chips` take the chip names of the tables below. The mod ignores a name that is no chip,
@@ -68,8 +68,11 @@ The mod works on a timer of 10 seconds, so a `usage_fetch_interval_seconds` belo
 ## Chips
 
 A `│` in the comment color, with a space on each side, separates the chips of a line. Each table lists its chips from
-left to right. The mod fits each line to the width that the client reports for it, counted in terminal cells, and it
-drops chips from a line that is too wide in the order named under the line's table.
+left to right.
+
+The client gives the band a width in terminal cells. The mod adds up the cells of a line's chips and separators, and
+while the sum is above that width it drops one chip after the other. The section of each line ends with the order of the
+drops.
 
 ### Line 1, the session
 
@@ -84,10 +87,11 @@ drops chips from a line that is too wide in the order named under the line's tab
 `cache`, `cache_age` and `effort` describe the last request of the main conversation. They stay hidden until the first
 request of a new conversation, and a resumed conversation takes them from the end of its transcript.
 
-`cache_age` counts from the start of the request, which is where the lifetime of the cache starts. The age turns amber
-shortly before the cache expires and red once the cache has expired: at 4 and 5 minutes for a lifetime of 5 minutes, at
-50 minutes and 1 hour for a lifetime of 1 hour. The lifetime is the one that the last cache write asked for. Where the
-mod knows none, the marks are 5 minutes and 1 hour.
+`cache_age` counts from the start of the request, which is where the lifetime of the cache starts. Its number changes
+color at two marks. For a cache with a lifetime of 5 minutes the number is amber from 4 minutes and red from 5 minutes.
+For a lifetime of 1 hour it is amber from 50 minutes and red from 1 hour. The token usage of a request counts the tokens
+that the request wrote to the cache at each of the two lifetimes, and the mod takes the lifetime from the newest request
+that wrote some. Until it has one, the marks are 5 minutes and 1 hour.
 
 The client gives a mod the model's id alone, so the chip shows a label made from the id: `claude-fable-5-2` reads
 `Fable 5.2`, and `claude-haiku-4-5-20251001` reads `Haiku 4.5`. The mod shows an id of a different form as it is.
@@ -107,16 +111,20 @@ From a line that is too wide the mod drops `cache`, then `cache_age`, then `effo
 | `git_worktree` | `gwt` | A linked worktree |
 
 The line starts with `branch` inside a git repository whose branch the mod can read, and with `cwd` anywhere else. The
-repository's name comes from the `origin` remote, and from the repository's folder where there is no such remote. The
-branch is green on a default branch and magenta on any other. A default branch is one that the head of a remote points
-to (`refs/remotes/<remote>/HEAD`). In a repository with no such head, `main` and `master` are the default branches. A
+repository's name comes from the `origin` remote, and from the repository's folder where there is no such remote. A
 detached head reads `HEAD`.
 
-`git_files` counts each untracked file as added. `conflict` shows while the index holds unmerged paths, whichever
-operation left them.
+The mod reads `refs/remotes/<remote>/HEAD` for each remote that the repository's config names. A branch that one of
+these heads points to is a default branch, and the mod draws its name in green. `main` and `master` count as default
+branches only in a repository where no remote has such a head. The mod draws the name of each other branch in magenta.
 
-When the session's directory no longer exists, the line shows the repository and the branch of the last read in red, or
-the path in red when there was no earlier read of that directory.
+The `+` count of `git_files` includes the untracked files, and a new folder adds one for each file in it.
+
+For `git_state` the mod looks for unmerged files before it looks for the marker file of an operation. A merge or a
+rebase that stopped on a conflict therefore reads `conflict`, and so does a stash pop, which leaves no marker.
+
+A session's directory can be deleted while the session runs. The mod then draws one chip on the line, in red: the
+repository and the branch from the last read of that directory, or the path where it has no such read.
 
 From a line that is too wide the mod drops `git_worktree`, then `git_stash`, `git_sync`, `git_state` and `git_files`.
 `cwd` and `branch` stay.
@@ -128,19 +136,27 @@ The mod draws this line with the option `usage_line` on. The line starts with th
 | Chip | Example | Shows |
 | --- | --- | --- |
 | `usage_account` | `user@example.com` | The account's email, cut at 32 characters |
-| `usage_plan` | `Max 20x` | The plan, with the multiplier of its rate limit tier |
+| `usage_plan` | `Max 20x` | The plan, and a factor such as `20x` where the name of its rate limit tier ends in one |
 | `usage_session` | `5h:23% (2h10m)` | The share of the 5 hour window in use and the time to its reset |
 | `usage_week` | `7d:61% (3d)` | The same for the 7 day window |
 | `usage_fable` | `fable:40% (3d)` | The same for the weekly window of the Fable models |
 | `usage_spend` | `spend:$12/$50 (24%) (11d)` | The month's extra usage, its limit and the time to the next month |
 
-`usage_session` and `usage_week` show the client's own figures where the client reports them, and the fetched figures
-where it reports none. The other four chips come from the two requests described under "What the mod reads and sends",
-and they need the client's own subscription login. The mod hides `usage_spend` for an account whose extra usage is
-switched off.
+The figures come from three sources:
 
-The mod draws a fetched figure in the comment color once it is older than two fetch intervals and older than 120
-seconds. It removes a window whose reset time has passed, and the spend when its month ends.
+| Chips | Source |
+| --- | --- |
+| `usage_account`, `usage_plan` | The profile request |
+| `usage_fable`, `usage_spend` | The usage request |
+| `usage_session`, `usage_week` | The rate limit windows that the client reports, else the usage request |
+
+"What the mod reads and sends" describes the two requests, which need the client's own subscription login. An answer of
+the usage request says whether extra usage is on for the account, and the mod draws no `usage_spend` where it is off.
+
+A fetched figure keeps its fill color while its fetch is no older than 120 seconds, or than two fetch intervals where
+those are longer. After that the mod draws the figure in the comment color, because the present figure may differ by
+then. The mod shows a window only up to its reset time, the client's own windows included. `usage_spend` counts as reset
+at the start of the month after its fetch, in the local time zone.
 
 From a line that is too wide the mod drops `usage_plan`, then `usage_account`, `usage_spend`, `usage_fable`,
 `usage_week` and `usage_session`.
@@ -158,13 +174,23 @@ From a line that is too wide the mod drops `usage_plan`, then `usage_account`, `
 | `model` | `claude-sonnet-5-5` | The model's id |
 | `effort` | `medium` | The agent's effort, else the effort of its last request |
 
-A row has a `branch` or a `cwd` chip only when the agent works in a different directory than the session: `branch` when
-that directory is on a different branch or in a different repository, `cwd` when it is in no git repository. The mod
-hides `activity` when it repeats the name.
+Whether a row has a place chip, and which one, depends on the agent's directory:
 
-In a row that is too wide the mod first cuts `activity` short with `…`, and removes it when fewer than 6 cells of it
-would stay. Then it drops `effort`, `model`, `context_tokens` and `elapsed`, in that order. `name` and the place chip
-stay, and the mod cuts them short once the other chips are gone.
+| The agent's directory | Place chip |
+| --- | --- |
+| The session's directory | None |
+| In the session's repository, on the session's branch | None |
+| On a different branch, or in a different repository | `branch` |
+| In no git repository | `cwd` |
+
+The mod hides `activity` when it repeats the name.
+
+While a row is wider than the width that the client gives for it, the mod takes these steps in order:
+
+1. It cuts `activity` short and ends it with `…`, or takes it out when fewer than 6 of its cells would stay.
+2. It takes out `effort`, then `model`, `context_tokens` and `elapsed`.
+3. It cuts `branch` or `cwd` short and keeps 4 of its cells at least.
+4. It cuts `name` short and keeps 1 of its cells at least.
 
 The mod draws the rows of subagents. The row of a teammate stays the client's own, and so does each row while
 `agent_rows` is off.
@@ -176,19 +202,26 @@ The mod draws the rows of subagents. The row of a teammate stays the client's ow
   <img src="assets/palette-light.svg" alt="The colors of the status line with their hex values">
 </picture>
 
-| Color | Hex | Marks |
-| --- | --- | --- |
-| amber | `#e0af68` | A cache close to its expiry, changed files, a git operation, a linked worktree, stashes |
-| blue | `#7aa2f7` | Token counts |
-| comment | `#565f89` | `activity`, countdowns, effort below `high`, `elapsed`, `git_sync`, labels, stale figures |
-| cyan | `#7dcfff` | The directory and the repository's name |
-| green | `#9ece6a` | Added files, the cache share, a default branch |
-| magenta | `#bb9af7` | The account, a branch that is no default branch, effort from `high` up, the model, the plan |
-| red | `#f7768e` | A conflict, an expired cache, a removed directory, removed files |
-| white | `#ffffff` | The name of an agent |
+- amber `#e0af68`: a cache age from its first mark, changed files, a git operation, a linked worktree, stashes
+- blue `#7aa2f7`: the two token numbers of `context_tokens`
+- comment `#565f89`: `activity`, a cache age before its first mark, countdowns, effort below `high`, `elapsed`,
+  `git_sync`, the glyphs `⌁` and `⌸`, labels, the separator, stale figures
+- cyan `#7dcfff`: the directory and the repository's name
+- green `#9ece6a`: added files, the cache share, a default branch
+- magenta `#bb9af7`: the account, a branch that is no default branch, effort from `high` up, the model, the plan
+- red `#f7768e`: a cache age from its second mark, a conflict, a removed directory, removed files
+- white `#ffffff`: the name of an agent
 
-A percentage of a budget, which is the context, the spend or a usage window, is green at 60 or less, amber below 85 and
-red from 85. `effort` and `git_state` are bold.
+The mod colors three kinds of figure by how much is in use: the share of `context_tokens`, the share of each usage
+window, and the amounts and the share of `usage_spend`.
+
+| In use | Color |
+| --- | --- |
+| Up to 60% | green |
+| Above 60% and below 85% | amber |
+| 85% and above | red |
+
+The mod draws `effort` and `git_state` in bold.
 
 The band hands each color to the client as a hex value. The client sends 24-bit color to a truecolor terminal and the
 nearest of 256 colors to any other, and it sends no color while `NO_COLOR` is set. The agent rows carry 24-bit codes
@@ -223,9 +256,12 @@ adds it to a request itself, and only for a first-party host such as `api.anthro
 the length of the round.
 
 **The config file.** The mod reads the client's config file, `.claude.json` in `CLAUDE_CONFIG_DIR` or else in the home
-directory, and takes `oauthAccount.accountUuid` and `oauthAccount.organizationUuid` out of it. The mod takes a change of
-the two ids as a change of the login. It then drops the figures it holds and asks for them again. The ids stay in the
-session state and go into no request, and nothing else of the file leaves the function that reads it.
+directory, and takes `oauthAccount.accountUuid` and `oauthAccount.organizationUuid` out of it. The two ids go into the
+session state and into no request, and nothing else of the file leaves the function that reads it. Each round compares
+the ids and the kind of the session's credential (a subscription login, an API key or none) with those of the round
+before. A read of the file that fails gives no ids, so it differs from a read that gave some. On a difference the mod
+takes the login for changed: it drops the identity and the figures it holds, and the round goes on like the first round
+of a session.
 
 **The requests.** In a session that runs on the client's own subscription login, the mod sends up to two requests, each
 a `GET` with the header `anthropic-beta: oauth-2025-04-20` and the handle:
@@ -234,21 +270,28 @@ a `GET` with the header `anthropic-beta: oauth-2025-04-20` and the handle:
   the account and its organization, and the plan
 - `https://api.anthropic.com/api/oauth/usage`, once per fetch interval, for the spend and the windows
 
-The mod sends a failed request again when its `Retry-After` header says so, held between one minute and one hour, and
-otherwise after a wait that doubles from two to ten minutes. A request with no answer after 30 seconds counts as failed.
-The figures of the last good answer stay on the line in the meantime.
+A request fails when its answer has a status other than 200 or a body that the mod cannot use, or when no answer comes
+within 30 seconds. The mod then waits before it asks that route again: 2 minutes after the first failure in a row, then
+4, then 8, and 10 minutes from the fourth on. Where the failed answer carries a `Retry-After` header, its time replaces
+that wait, raised to 1 minute or cut to 1 hour. The mod keeps the figures of the last good answer on the line through
+the failures.
 
-**The store.** The mod keeps the answer of the usage route in the plugin's store, a JSON file under the client's
+**The session state.** With the usage line on, the mod's part of the client's session state holds the account's email,
+the plan and its rate limit tier, the ids of the account and the organization, and the usage figures. Each other
+installed mod can read the session state.
+
+**The store.** The mod also keeps the answer of the usage route in the plugin's store, a JSON file under the client's
 configuration directory. The key holds the account's id, or its email where the profile names no id, and the
-organization's id where the profile names one. The sessions of one account and organization share the record, so they
-ask the usage route once per interval between them. The record holds the present backoff, the reset times and shares of
-the windows, the spend figures, the time of the fetch and the time of the next try.
+organization's id where the profile names one. The sessions of one account and organization share the record, so
+together they send one usage request per interval. The record holds the present backoff, the reset times and shares of
+the windows, the spend figures, the time of the fetch and the time of the next try. While the profile route has named no
+account the mod has no key for the store, and the answer stays in the session state alone.
 
 ### When no request leaves
 
 - An API key pays for the session.
 - `ANTHROPIC_BASE_URL` names an address other than `https://api.anthropic.com` or `https://api.claude.com`.
-- `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set. The client then refuses a request that carries the handle.
+- `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set.
 - `CLAUDE_CODE_USE_BEDROCK` or `CLAUDE_CODE_USE_VERTEX` is on.
 - The session has no login.
 - `usage_fetch_interval_seconds` is zero.
@@ -256,20 +299,23 @@ the windows, the spend figures, the time of the fetch and the time of the next t
 
 With `usage_line` off or the interval at zero the mod runs no usage round: it reads neither the config file nor the
 store, and it empties the usage figures in its state. A record in the store stays, because a second session may still
-use it. In each other case of the list the mod still reads the two ids from the config file.
+use it. In each other case of the list the mod still reads the two ids from the config file. While
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set, the mod still asks for its requests, and the client refuses each
+request that carries the handle.
 
-## Limits
+## Limitations
 
 **Agent rows.** The client asks for a row again each 5 seconds and on a change of the agent's status, so `elapsed` moves
 in steps of 5 seconds.
 
 **Fetched chips.** `usage_account`, `usage_plan`, `usage_fable` and `usage_spend` need the client's own subscription
-login. They stay absent in a session that an API key pays for, on Bedrock and Vertex, while
+login. A session has none of the four when an API key pays for it, on Bedrock and Vertex, while
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set, and on a custom endpoint. Line 3 then shows `usage_session` and
 `usage_week` where the client reports those windows, and stays hidden where it reports none.
 
-**Git.** Each `git` call may take `git_timeout_ms`. A call that runs out of time leaves its chips off the line until the
-next read, which follows within 10 seconds. Without `git` on the path the line still shows the repository and the
+**Git.** `git_timeout_ms` is the time limit of one `git` process, and a read of the session's directory starts four of
+them side by side. The chips of a process that runs past the limit stay off the line until a read gets its answer in
+time, and the next read starts within 10 seconds. Without `git` on the path the line still shows the repository and the
 branch, which the mod then reads from the files of the git directory.
 
 **Links.** With the option `links` on, `branch` is a link to the repository's web page, `https://<host>/<owner>/<name>`
