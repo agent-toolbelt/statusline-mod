@@ -353,6 +353,20 @@ test('a session with no identity keeps its numbers to itself', LINE_ON, async ($
   expect([...host.store.keys()]).toEqual([])
 })
 
+test('numbers fetched with no identity outlast the first round with a key', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: { status: 500, text: '' }, [USAGE]: USED_23 } })
+  await startSession($, host)
+  expect(await bandText($)).toContain('5h:23%')
+
+  host.answers[PROFILE] = ACCOUNT_A
+  host.answers[USAGE] = { status: 500, text: '' }
+  // The profile is asked again two minutes after its failure.
+  await host.clock.advance(120000)
+  const after = await bandText($)
+  expect(after).toContain('a@example.com')
+  expect(after).toContain('5h:23%')
+})
+
 test('a profile that names no organization keeps the numbers in the session', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: NO_ORGANIZATION, [USAGE]: USED_23 } })
   await startSession($, host)

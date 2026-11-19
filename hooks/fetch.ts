@@ -134,7 +134,10 @@ async function askUsage(
   const now = await $.clock.now()
   const key = isLoginRead ? facts.profile.identity?.key ?? null : null
   const address = key === null ? null : storeKey(key)
-  const record = address === null ? facts.usage : readRecord(await $.store.get(address))
+  const shared = address === null ? null : readRecord(await $.store.get(address))
+  // The store has no usable record for numbers that this session fetched before it had a key. Without them the first
+  // round with a key would ask before its time, and a failed answer would write a record with no body.
+  const record = shared ?? facts.usage
   if (!isDue(record?.nextAt ?? null, now, Math.max(intervalMs, ONE_HOUR))) {
     if (address !== null) {
       await writeUsage($, { ...facts, usage: record })
