@@ -40,8 +40,8 @@ function isEmpty(facts: UsageFacts): boolean {
   const { profile } = facts
 
   return facts.credential === 'none' && facts.generation === 0 && facts.usage === null &&
-    profile.backoffMs === null && profile.fetchedAt === null && profile.nextAt === null && profile.plan === null &&
-    profile.tier === null
+    profile.backoffMs === null && profile.failure === null && profile.fetchedAt === null && profile.nextAt === null &&
+    profile.plan === null && profile.tier === null
 }
 
 function hasLoginChanged(earlier: LoginRead, read: LoginRead): boolean {
@@ -111,7 +111,10 @@ async function askProfile(
   const answeredAt = await $.clock.now()
   const parsed = answer?.status === 200 ? parseProfile(parseJson(answer.text)) : null
   if (parsed === null) {
-    const failed: UsageFacts = { ...facts, profile: { ...profile, ...booked(profile.backoffMs, answer, answeredAt) } }
+    const failed: UsageFacts = {
+      ...facts,
+      profile: { ...profile, ...booked(profile.backoffMs, answer, answeredAt), failure: answer?.status ?? 0 },
+    }
     await writeUsage($, failed)
 
     return failed
@@ -121,7 +124,9 @@ async function askProfile(
   const next: UsageFacts = {
     ...facts,
     generation,
-    profile: { backoffMs: null, fetchedAt: now, nextAt: now + lifeMs, plan: parsed.plan, tier: parsed.tier },
+    profile: {
+      backoffMs: null, failure: null, fetchedAt: now, nextAt: now + lifeMs, plan: parsed.plan, tier: parsed.tier,
+    },
     usage: isSecondLogin ? null : facts.usage,
   }
   if (isSecondLogin) {
@@ -140,12 +145,16 @@ function settled(
 ): UsageRecord {
   const body = answer?.status === 200 ? parseUsage(parseJson(answer.text)) : null
   if (body !== null) {
-    return { backoffMs: null, body, fetchedAt: sentAt, nextAt: sentAt + intervalMs }
+    return { backoffMs: null, body, failure: null, fetchedAt: sentAt, nextAt: sentAt + intervalMs }
   }
+  const { backoffMs, nextAt } = booked(record?.backoffMs ?? null, answer, answeredAt)
+
   return {
+    backoffMs,
     body: record?.body ?? null,
+    failure: answer?.status ?? 0,
     fetchedAt: record?.fetchedAt ?? null,
-    ...booked(record?.backoffMs ?? null, answer, answeredAt),
+    nextAt,
   }
 }
 
@@ -171,9 +180,12 @@ async function askUsage(
     }
     return
   }
+  // While the request is under way the claim stands in the state, in a second session's or in this one's where it has
+  // no key, so it keeps the failure that the band draws.
   const claim: UsageRecord = {
     backoffMs: record?.backoffMs ?? null,
     body: record?.body ?? null,
+    failure: record?.failure ?? null,
     fetchedAt: record?.fetchedAt ?? null,
     nextAt: now + CLAIM_MS,
   }

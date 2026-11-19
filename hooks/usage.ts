@@ -8,7 +8,7 @@ export type Profile = { email: string | null; key: string | null; plan: string |
 export const EMPTY_USAGE: UsageFacts = {
   credential: 'none',
   generation: 0,
-  profile: { backoffMs: null, fetchedAt: null, nextAt: null, plan: null, tier: null },
+  profile: { backoffMs: null, failure: null, fetchedAt: null, nextAt: null, plan: null, tier: null },
   usage: null,
 }
 
@@ -148,11 +148,11 @@ export function readRecord(value: unknown): UsageRecord | null {
   if (raw === null) {
     return null
   }
-  const { backoffMs, body, fetchedAt, nextAt } = raw
-  if (!isTime(backoffMs) || !isBody(body) || !isTime(fetchedAt) || !isTime(nextAt)) {
+  const { backoffMs, body, failure, fetchedAt, nextAt } = raw
+  if (!isTime(backoffMs) || !isBody(body) || !isTime(failure) || !isTime(fetchedAt) || !isTime(nextAt)) {
     return null
   }
-  return { backoffMs, body: storedBody(body), fetchedAt, nextAt }
+  return { backoffMs, body: storedBody(body), failure, fetchedAt, nextAt }
 }
 
 export function nextBackoffMs(earlier: number | null): number {
@@ -195,8 +195,8 @@ export type SpendMeter = {
   isStale: boolean; limitCents: number | null; percent: number; resetsAt: number | null; usedCents: number | null
 }
 export type UsageView = {
-  email: string | null; fable: Meter | null; plan: string | null; session: Meter | null; spend: SpendMeter | null
-  week: Meter | null
+  email: string | null; fable: Meter | null; failure: { route: 'profile' | 'usage'; status: number } | null
+  plan: string | null; session: Meter | null; spend: SpendMeter | null; week: Meter | null
 }
 
 // An idle session gets no new measure after a reset, so a window that outlived its reset is gone, the engine's too.
@@ -233,6 +233,21 @@ function spendMeter(spend: FetchedSpend, fetchedAt: number, isStale: boolean): S
   return { isStale, limitCents, percent, resetsAt: nextMonth(fetchedAt), usedCents }
 }
 
+// A route with a fetched answer keeps showing that answer through an outage, and the fetched figures paint in the
+// comment color once they are too old. An outage can fail both routes, and the line draws one status for it, the usage
+// route's where it has one.
+function failureOf(facts: UsageFacts | null): UsageView['failure'] {
+  const usage = facts?.usage ?? null
+  const profile = facts?.profile ?? null
+  if (usage !== null && usage.failure !== null && usage.body === null) {
+    return { route: 'usage', status: usage.failure }
+  }
+  if (profile !== null && profile.failure !== null && profile.fetchedAt === null) {
+    return { route: 'profile', status: profile.failure }
+  }
+  return null
+}
+
 export function mergeUsage(
   live: { session: LiveWindow | null; week: LiveWindow | null }, facts: UsageFacts | null, email: string | null,
   now: number, staleAfter: number,
@@ -252,6 +267,7 @@ export function mergeUsage(
   return {
     email,
     fable: current(meter(body?.fable ?? null, isStale), now),
+    failure: failureOf(facts),
     plan: plan === '' ? null : plan,
     session: windowMeter(live.session, body?.session ?? null, isStale, now),
     spend: current(spend, now),

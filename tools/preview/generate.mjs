@@ -72,6 +72,7 @@ const usage = {
   generation: 1,
   profile: {
     backoffMs: null,
+    failure: null,
     fetchedAt: NOW - 20 * MINUTE,
     nextAt: NOW + 40 * MINUTE,
     plan: 'max',
@@ -86,6 +87,7 @@ const usage = {
       spend: { limitCents: 5000, percent: 24, usedCents: 1200 },
       week: { percent: 61, resetsAt: NOW + 3 * DAY },
     },
+    failure: null,
     fetchedAt: NOW - 20000,
     nextAt: NOW + 40000,
   },

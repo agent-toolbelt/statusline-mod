@@ -58,6 +58,7 @@ export type UsageBody = {
 }
 export type ProfileState = {
   backoffMs: number | null
+  failure: number | null          // the status of the last failed answer, 0 where no answer came
   fetchedAt: number | null
   nextAt: number | null
   plan: string | null
@@ -66,6 +67,7 @@ export type ProfileState = {
 export type UsageRecord = {
   backoffMs: number | null
   body: UsageBody | null
+  failure: number | null          // as in ProfileState
   fetchedAt: number | null
   nextAt: number | null
 }

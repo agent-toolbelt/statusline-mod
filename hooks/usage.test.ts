@@ -19,7 +19,7 @@ function body(known: Partial<UsageBody>): UsageBody {
 }
 
 function record(known: Partial<UsageBody>, fetchedAt: number): UsageRecord {
-  return { backoffMs: null, body: body(known), fetchedAt, nextAt: null }
+  return { backoffMs: null, body: body(known), failure: null, fetchedAt, nextAt: null }
 }
 
 function merged(liveSession: LiveWindow | null, known: Partial<UsageBody>, fetchedAt: number, now: number): UsageView {
@@ -133,7 +133,7 @@ test('the identity\'s key is the account id, then the email, and needs the organ
 })
 
 test('a stored value of a foreign shape reads as no record', () => {
-  const claim = { backoffMs: null, body: null, fetchedAt: null, nextAt: SOON }
+  const claim = { backoffMs: null, body: null, failure: null, fetchedAt: null, nextAt: SOON }
 
   expect(readRecord('x')).toBeNull()
   expect(readRecord(null)).toBeNull()
@@ -147,6 +147,7 @@ test('a stored record gives the fields that this version knows alone', () => {
   const known = {
     backoffMs: null,
     body: { fable: null, isSpendOff: false, session: { percent: 23, resetsAt: null }, spend: null, week: null },
+    failure: null,
     fetchedAt: NOW,
     nextAt: SOON,
   }

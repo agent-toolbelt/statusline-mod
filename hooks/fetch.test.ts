@@ -4,7 +4,7 @@ import type { Engine } from 'claude-code/testing'
 
 import type { EnvFacts, UsageFacts, UsageRecord } from '../types/index.d.ts'
 import type { FakeHost, HostOptions } from './testing.ts'
-import { bandChips, fakeHost, rewrite, startSession } from './testing.ts'
+import { bandChips, bandRows, fakeHost, rewrite, startSession } from './testing.ts'
 import { storeKey } from './usage.ts'
 
 const PROFILE = 'https://api.anthropic.com/api/oauth/profile'
@@ -69,13 +69,18 @@ const STOCK_ENV: EnvFacts = {
 const LINE_ON = { options: { usage_line: true } }
 
 // Thirty seconds after the clock's start.
-const CLAIM = { backoffMs: null, body: null, fetchedAt: null, nextAt: 1794996230000 }
+const CLAIM = { backoffMs: null, body: null, failure: null, fetchedAt: null, nextAt: 1794996230000 }
 
 const BEFORE_RELOAD: UsageFacts = {
   credential: 'bearer',
   generation: 7,
   profile: {
-    backoffMs: null, fetchedAt: 1794996100000, nextAt: 1794999700000, plan: 'max', tier: 'default_claude_max_20x',
+    backoffMs: null,
+    failure: null,
+    fetchedAt: 1794996100000,
+    nextAt: 1794999700000,
+    plan: 'max',
+    tier: 'default_claude_max_20x',
   },
   usage: stored(80, 1794996190000),
 }
@@ -84,6 +89,7 @@ function stored(percent: number, fetchedAt: number): UsageRecord {
   return {
     backoffMs: null,
     body: { fable: null, isSpendOff: false, session: { percent, resetsAt: null }, spend: null, week: null },
+    failure: null,
     fetchedAt,
     nextAt: fetchedAt + 60000,
   }
@@ -189,7 +195,7 @@ test('a start behind a gateway empties the usage state of an earlier stock start
   expect(held).toEqual({
     credential: 'none',
     generation: 0,
-    profile: { backoffMs: null, fetchedAt: null, nextAt: null, plan: null, tier: null },
+    profile: { backoffMs: null, failure: null, fetchedAt: null, nextAt: null, plan: null, tier: null },
     usage: null,
   })
 })
@@ -282,6 +288,7 @@ test('a failed answer keeps the numbers and waits', LINE_ON, async ($, on) => {
   host.answers[USAGE] = { status: 500, text: '' }
   await host.clock.advance(60000)
   expect(await bandText($)).toContain('5h:23%')
+  expect(await bandText($)).not.toContain('usage:500')
   await host.clock.advance(110000)
   expect(sent(host, USAGE)).toBe(2)
 
@@ -766,6 +773,7 @@ test('a request with no answer ends as a failed one', LINE_ON, async ($, on) => 
   await host.clock.advance(40000)
   expect(await bandText($)).not.toContain('5h:23%')
   expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: null })
+  expect(await bandChips($)).toContain('usage:failed')
   // The failure at 30 seconds waits two minutes.
   await host.clock.advance(100000)
   expect(sent(host, USAGE)).toBe(1)
@@ -773,6 +781,39 @@ test('a request with no answer ends as a failed one', LINE_ON, async ($, on) => 
   host.answers[USAGE] = USED_23
   await host.clock.advance(10000)
   expect(sent(host, USAGE)).toBe(2)
+})
+
+test('a usage route that fails from the start shows its status until a good answer', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: ACCOUNT_A, [USAGE]: { status: 403, text: '' } } })
+  await startSession($, host)
+  expect(await bandChips($)).toContain('usage:403')
+
+  host.answers[USAGE] = USED_23
+  // The failure waits two minutes.
+  await host.clock.advance(120000)
+  const after = await bandText($)
+  expect(after).toContain('5h:23%')
+  expect(after).not.toContain('usage:403')
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ failure: null })
+})
+
+test('a profile route that fails from the start shows its status beside the figures', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: { status: 401, text: '' }, [USAGE]: USED_23 } })
+  await startSession($, host)
+  const chips = await bandChips($)
+
+  expect(chips).toContain('⌁ 5h:23%')
+  expect(chips).toContain('profile:401')
+})
+
+test('a session whose two routes fail from the start shows the usage route alone', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, {
+    ...STOCK,
+    answers: { [PROFILE]: { status: 500, text: '' }, [USAGE]: { status: 503, text: '' } },
+  })
+  await startSession($, host)
+
+  expect((await bandRows($)).at(-1)).toEqual(['⌁ usage:503'])
 })
 
 test('an API key session shows no fetched chip', LINE_ON, async ($, on) => {

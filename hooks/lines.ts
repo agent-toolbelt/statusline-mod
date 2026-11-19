@@ -188,6 +188,7 @@ export function placeChips(place: PlaceFacts | null, home: string | null, hasLin
     .filter(chip => chip !== null)
 }
 
+// `usage_error` is the one sign of a route that fails with no fetched answer, so the order leaves it out.
 export const USAGE_DROP: readonly string[] = [
   'usage_plan', 'usage_account', 'usage_spend', 'usage_fable', 'usage_week', 'usage_session',
 ]
@@ -254,6 +255,16 @@ function spendChip(spend: SpendMeter | null, now: number): Chip | null {
   return { name: 'usage_spend', spans: [span('spend:', 'comment'), ...meter, ...countdown(spend.resetsAt, now)] }
 }
 
+// The status 0 stands for a request with no answer, which has no status of its own to show.
+function failureChip(failure: UsageView['failure']): Chip | null {
+  if (failure === null) {
+    return null
+  }
+  const status = failure.status === 0 ? 'failed' : String(failure.status)
+
+  return { name: 'usage_error', spans: [span(`${failure.route}:${status}`, 'comment')] }
+}
+
 export function usageChips(view: UsageView, now: number): Chip[] {
   return [
     accountChip(view.email),
@@ -262,6 +273,7 @@ export function usageChips(view: UsageView, now: number): Chip[] {
     windowChip('usage_week', '7d', view.week, now),
     windowChip('usage_fable', 'fable', view.fable, now),
     spendChip(view.spend, now),
+    failureChip(view.failure),
   ].filter(chip => chip !== null)
 }
 
