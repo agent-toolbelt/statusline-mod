@@ -155,9 +155,9 @@ export function readRecord(value: unknown): UsageRecord | null {
   return { backoffMs, body: storedBody(body), failure, fetchedAt, nextAt }
 }
 
-// A shared record with no body is a second session's claim or its failed request. Its schedule holds for each session
-// of the account, and the figures that this session holds stay beside it, such as those that it fetched before it had
-// a key. The fetch time goes with the body, so the figures turn stale on their own age.
+// A shared record with no body is a second session's claim, or a failed request of a second session or of this one. Its
+// schedule holds for each session of the account, and the figures that this session holds stay beside it, such as those
+// that it fetched before it had a key. The fetch time goes with the body, so the figures turn stale on their own age.
 export function keepOwnBody(shared: UsageRecord, own: UsageRecord | null): UsageRecord {
   if (shared.body !== null || own === null || own.body === null) {
     return shared
