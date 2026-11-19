@@ -199,12 +199,12 @@ async function askUsage(
 }
 
 // The windows leave first: a drop that fails ends the round with the memory and the state as they were, so the next
-// round finds the same login change and drops again. The memory comes before the state's write, so a write that does
-// not land leaves a memory that describes no state, and the next round starts over again.
+// round starts over and drops again. The memory comes before the state's write, so a write that does not land leaves
+// a memory that describes no state, and the next round starts over again.
 async function startOver(
-  $: EngineInterface, held: LoginMemory | null, next: UsageFacts, isLoginChange: boolean,
+  $: EngineInterface, held: LoginMemory | null, next: UsageFacts, hasEarlierWindows: boolean,
 ): Promise<void> {
-  if (isLoginChange) {
+  if (hasEarlierWindows) {
     await dropMeasured($)
   }
   memory = held
@@ -231,10 +231,14 @@ async function runRound($: EngineInterface, options: Options, env: EnvFacts): Pr
   const credential: Credential = authorization?.kind ?? 'none'
   if (authorization === null || authorization.kind !== 'bearer') {
     // The email, the measured windows, the numbers and the plan of an earlier subscription login must not outlast it.
-    memory = null
+    // A memory says that this copy of the mod ran a subscription round since its start, also where the state took no
+    // write of that round. The round thus starts over and drops the windows on a memory as it does on a state that
+    // names such a login. The start over empties the memory after its drop, so a drop that fails is tried again in
+    // the next round.
+    const hasMemory = memory !== null
     forgetLogin()
-    if (credential !== facts.credential) {
-      await startOver($, null, { ...EMPTY_USAGE, credential }, facts.credential === 'bearer')
+    if (hasMemory || credential !== facts.credential) {
+      await startOver($, null, { ...EMPTY_USAGE, credential }, hasMemory || facts.credential === 'bearer')
     }
     return
   }
@@ -254,10 +258,10 @@ async function runRound($: EngineInterface, options: Options, env: EnvFacts): Pr
   if (described === null || credential !== facts.credential || hasLoginChanged(described.read, login)) {
     held = { email: null, generation: facts.generation + 1, key: null, read: login }
     current = { ...EMPTY_USAGE, credential, generation: held.generation }
-    // The windows that the client measured belong to the login of the memory's last read, so a change against that
-    // read takes them, whether or not the state took the write of that read's round. A null memory stands for a
+    // A start over with a memory follows a login change or a state write that did not land, and after both the mod
+    // cannot name the login of the windows that the client measured, so they leave. A null memory stands for a
     // reload, whose start emptied the windows, or for a round that could not ask.
-    await startOver($, held, current, memory !== null && hasLoginChanged(memory.read, login))
+    await startOver($, held, current, memory !== null)
   } else {
     held = { ...described, read: login }
     memory = held
