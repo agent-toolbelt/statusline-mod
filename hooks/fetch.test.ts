@@ -856,6 +856,26 @@ test('with no config file and an interval above one hour the profile lives for o
   expect(sent(host, PROFILE)).toBe(2)
 })
 
+test('an interval above one hour holds the usage request of a session with no config file', {
+  options: { usage_fetch_interval_seconds: 7200, usage_line: true },
+}, async ($, on) => {
+  const host = fakeHost(on, NO_CONFIG)
+  await startSession($, host)
+  await host.clock.advance(30000)
+
+  expect(sent(host, USAGE)).toBe(1)
+})
+
+test('an interval above one hour holds the usage request of a session that shares its record', {
+  options: { usage_fetch_interval_seconds: 7200, usage_line: true },
+}, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  await host.clock.advance(30000)
+
+  expect(sent(host, USAGE)).toBe(1)
+})
+
 test('a second email with no organization id drops the first one\'s numbers', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...NO_CONFIG, answers: { [PROFILE]: NO_ORGANIZATION, [USAGE]: USED_23 } })
   await startSession($, host)
