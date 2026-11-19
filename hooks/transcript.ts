@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { SessionFacts } from '../types/index.d.ts'
 
 export type Seed = Pick<SessionFacts, 'cacheCreation' | 'cacheRead' | 'cacheTtlMs' | 'effort' | 'input' | 'lastStepAt'>
-export type Scan = { isComplete: boolean; seed: Seed | null }
+type Scan = { isComplete: boolean; seed: Seed | null }
 
 const FIRST_TAIL = 64 * 1024
 // The engine reads no more than this in one call.
@@ -70,7 +70,7 @@ function stepSeed(row: Row, lastStepAt: number): Seed {
 
 // A step that wrote no cache still runs on the lifetime of the write before it, so the walk goes on past the step
 // until it meets a write.
-export function parseTail(text: string, isCut: boolean): Scan {
+function parseTail(text: string, isCut: boolean): Scan {
   const lines = text.split('\n')
   let seed: Seed | null = null
   for (let at = lines.length - 1; at >= (isCut ? 1 : 0); at -= 1) {

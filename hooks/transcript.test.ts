@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
-import { parseTail, readSeed } from './transcript.ts'
+import { readSeed } from './transcript.ts'
 
 // Reads go by byte range, as the engine's do, so a tail can start inside a row.
 function fileHost(text: string): EngineInterface {
@@ -20,7 +20,7 @@ function userRows(count: number): string {
     .join('\n')
 }
 
-test('the seed takes the last main row and walks back for the lifetime', () => {
+test('the seed takes the last main row and walks back for the lifetime', async () => {
   const text = [
     '{"type":"assistant","timestamp":"2026-11-18T09:50:00.000Z","isSidechain":false,"message":{"role":"assistant",' +
       '"usage":{"input_tokens":5,"cache_read_input_tokens":100,"cache_creation_input_tokens":500,' +
@@ -33,7 +33,7 @@ test('the seed takes the last main row and walks back for the lifetime', () => {
       '"cache_creation_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0}}}}',
   ].join('\n')
 
-  expect(parseTail(text, false).seed).toEqual({
+  expect(await readSeed(fileHost(text), '/session.jsonl')).toEqual({
     cacheCreation: 0,
     cacheRead: 900,
     cacheTtlMs: 3600000,
