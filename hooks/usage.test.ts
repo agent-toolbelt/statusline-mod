@@ -140,6 +140,7 @@ test('a stored value of a foreign shape reads as no record', () => {
   expect(readRecord({ ...claim, body: 5 })).toBeNull()
   expect(readRecord({ ...claim, body: {} })).toBeNull()
   expect(readRecord({ ...claim, nextAt: 'soon' })).toBeNull()
+  expect(readRecord({ backoffMs: null, body: null, fetchedAt: null, nextAt: SOON })).toBeNull()
   expect(readRecord(claim)).toEqual(claim)
 })
 

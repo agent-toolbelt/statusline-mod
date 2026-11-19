@@ -816,6 +816,30 @@ test('a session whose two routes fail from the start shows the usage route alone
   expect((await bandRows($)).at(-1)).toEqual(['⌁ usage:503'])
 })
 
+test('a failure chip stays while the next request is under way', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, {
+    ...STOCK,
+    answers: { [PROFILE]: { status: 500, text: '' }, [USAGE]: { status: 503, text: '' } },
+  })
+  await startSession($, host)
+  host.answers[USAGE] = { delayMs: 5000, status: 503, text: '' }
+  // The failure waits two minutes.
+  await host.clock.advance(120000)
+  expect(await bandText($)).toContain('usage:503')
+  await host.clock.advance(5000)
+})
+
+test('a profile route that fails after a good answer keeps the plan alone', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  host.answers[PROFILE] = { status: 500, text: '' }
+  // The profile is asked again one hour after the first round.
+  await host.clock.advance(3600000)
+  const after = await bandText($)
+  expect(after).toContain('Max 20x')
+  expect(after).not.toContain('profile:500')
+})
+
 test('an API key session shows no fetched chip', LINE_ON, async ($, on) => {
   const host = fakeHost(on, STOCK)
   await startSession($, host)
