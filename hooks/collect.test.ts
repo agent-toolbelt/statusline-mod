@@ -12,6 +12,14 @@ const CLEAN: GitAnswers = { dirs: '.git\n.git\n', stash: '0\n', status: STATUS, 
 
 const TURN = { answer: '', durationMs: 0, isAborted: false, reason: 'answer', turnId: 'turn-1' } as const
 
+// The files of an origin remote whose head points at `target`.
+function originHead(target: string): Record<string, string> {
+  return {
+    '/w/app/.git/config': '[remote "origin"]\n\turl = git@github.com:acme/app.git\n',
+    '/w/app/.git/refs/remotes/origin/HEAD': `ref: ${target}\n`,
+  }
+}
+
 async function placeLine($: Engine): Promise<string[] | undefined> {
   return (await bandRows($))[1]
 }
@@ -100,6 +108,20 @@ test('a directory change during a read outlasts a later trigger', async ($, on) 
   expect(await placeLine($)).toEqual(['⎇ lib/feat/x'])
 })
 
+test('a trunk whose name holds a slash is matched whole', async ($, on) => {
+  const host = fakeHost(on, {
+    cwd: '/w/app',
+    files: originHead('refs/remotes/origin/release/1.0'),
+    git: { ...CLEAN, status: '# branch.head 1.0\n' },
+  })
+  await startSession($, host)
+  expect(await spanColor($, '/1.0')).toBe('#bb9af7')
+
+  host.git.status = '# branch.head release/1.0\n'
+  await host.clock.advance(10000)
+  expect(await spanColor($, '/release/1.0')).toBe('#9ece6a')
+})
+
 test('a tool call that changes files starts a read', async ($, on) => {
   const host = fakeHost(on, { cwd: '/w/app', dirs: ['/w/app'], git: CLEAN })
   await startSession($, host)
@@ -158,10 +180,7 @@ test('a subdirectory of a checkout is no linked worktree', async ($, on) => {
 test('the branch that a remote\'s head names reads as the default', async ($, on) => {
   const host = fakeHost(on, {
     cwd: '/w/app',
-    files: {
-      '/w/app/.git/config': '[remote "origin"]\n\turl = git@github.com:acme/app.git\n',
-      '/w/app/.git/refs/remotes/origin/HEAD': 'ref: refs/remotes/origin/trunk\n',
-    },
+    files: originHead('refs/remotes/origin/trunk'),
     git: { ...CLEAN, status: '# branch.head trunk\n' },
   })
   await startSession($, host)

@@ -85,16 +85,16 @@ async function hasUnmergedIndex($: EngineInterface, cwd: string, timeoutMs: numb
   return output !== null && parseUnmerged(output)
 }
 
-async function remoteHead($: EngineInterface, commonDir: string, name: string): Promise<string | null> {
+async function remoteTrunk($: EngineInterface, commonDir: string, name: string): Promise<string | null> {
   return parseRemoteHead(await readText($, `${commonDir}/refs/remotes/${name}/HEAD`), name)
 }
 
 // Packing the refs leaves symbolic refs as loose files, so the remote heads read with no git call.
-async function remoteHeads($: EngineInterface, commonDir: string): Promise<string[]> {
+async function remoteTrunks($: EngineInterface, commonDir: string): Promise<string[]> {
   const names = remoteNames(await readText($, `${commonDir}/config`))
-  const heads = await Promise.all(names.map(name => remoteHead($, commonDir, name)))
+  const trunks = await Promise.all(names.map(name => remoteTrunk($, commonDir, name)))
 
-  return heads.filter(head => head !== null)
+  return trunks.filter(trunk => trunk !== null)
 }
 
 async function entryNames($: EngineInterface, dir: string): Promise<ReadonlySet<string>> {
@@ -128,7 +128,7 @@ async function readGit(
     : status.branch
   // With no status a conflict would read as a plain merge, so the index is asked for its unmerged paths.
   const hasUnmerged = status === null ? await hasUnmergedIndex($, cwd, timeoutMs) : status.hasUnmerged
-  const [heads, markers] = await Promise.all([remoteHeads($, dirs.commonDir), entryNames($, dirs.gitDir)])
+  const [trunks, markers] = await Promise.all([remoteTrunks($, dirs.commonDir), entryNames($, dirs.gitDir)])
   const linked = remote === null ? null : parseRemote(remote)
   const sync = outputs.sync === null ? null : parseSync(outputs.sync)
 
@@ -141,7 +141,7 @@ async function readGit(
     filesChanged: status?.changed ?? 0,
     filesRemoved: status?.removed ?? 0,
     isLinkedWorktree: dirs.gitDir !== dirs.commonDir,
-    isOnDefaultBranch: branch !== null && isDefaultBranch(branch, heads),
+    isOnDefaultBranch: branch !== null && isDefaultBranch(branch, trunks),
     repoName: linked?.name ?? await localName($, cwd, timeoutMs, dirs.commonDir),
     stash: outputs.stash === null ? 0 : parseStash(outputs.stash),
     state: detectState(hasUnmerged, markers),

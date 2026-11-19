@@ -3,7 +3,6 @@ import type { GitState } from '../types/index.d.ts'
 export type Status = { added: number; branch: string | null; changed: number; hasUnmerged: boolean; removed: number }
 
 const HEAD_LINE = '# branch.head '
-const REMOTES = 'refs/remotes/'
 
 // With no remote head to go by, the two common trunk names stand in.
 const USUAL_TRUNKS: ReadonlySet<string> = new Set(['main', 'master'])
@@ -82,14 +81,9 @@ export function parseRemote(remote: string): { name: string; webUrl: string } | 
   return { name, webUrl: `https://${parts.host}/${segments.join('/')}` }
 }
 
-// A remote's name and a branch's name can each hold a slash, so a target names the branch when it ends in it after a
-// remote's name of at least one character. A fork has two trunks, its own and its upstream's, and both read as default.
-export function isDefaultBranch(branch: string, remoteHeads: readonly string[]): boolean {
-  if (remoteHeads.length === 0) {
-    return USUAL_TRUNKS.has(branch)
-  }
-  return remoteHeads.some(head =>
-    head.startsWith(REMOTES) && head.endsWith(`/${branch}`) && head.length > REMOTES.length + branch.length + 1)
+// A fork has two trunks, its own and its upstream's, and both read as default.
+export function isDefaultBranch(branch: string, trunks: readonly string[]): boolean {
+  return trunks.length === 0 ? USUAL_TRUNKS.has(branch) : trunks.includes(branch)
 }
 
 // A stash pop that stops on a conflict writes no marker, so the unmerged paths decide first.
@@ -204,11 +198,13 @@ export function remoteNames(config: string): string[] {
   return names
 }
 
+// Only the remote's own prefix comes off, so a trunk such as `release/1.0` stays one name.
 export function parseRemoteHead(text: string, remote: string): string | null {
   const head = text.trim()
   const target = head.startsWith('ref: ') ? head.slice('ref: '.length) : ''
+  const prefix = `refs/remotes/${remote}/`
 
-  return target.startsWith(`refs/remotes/${remote}/`) ? target : null
+  return target.startsWith(prefix) ? target.slice(prefix.length) : null
 }
 
 // Git keeps a submodule's repository in `.git/modules`, or in `worktrees/<name>/modules` for a superproject's linked

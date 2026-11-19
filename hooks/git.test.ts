@@ -29,8 +29,10 @@ test('the sync numbers keep their sides', () => {
 })
 
 test('the default branch follows the remote\'s trunk', () => {
-  expect(isDefaultBranch('trunk', ['refs/remotes/origin/trunk'])).toBe(true)
-  expect(isDefaultBranch('main', ['refs/remotes/origin/trunk'])).toBe(false)
+  expect(isDefaultBranch('trunk', ['trunk'])).toBe(true)
+  expect(isDefaultBranch('main', ['trunk'])).toBe(false)
+  expect(isDefaultBranch('release/1.0', ['release/1.0'])).toBe(true)
+  expect(isDefaultBranch('1.0', ['release/1.0'])).toBe(false)
   expect(isDefaultBranch('main', [])).toBe(true)
   expect(isDefaultBranch('master', [])).toBe(true)
   expect(isDefaultBranch('trunk', [])).toBe(false)
