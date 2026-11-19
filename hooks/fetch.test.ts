@@ -688,13 +688,13 @@ test('a round whose config file in parts held still inside one tick asks its rou
   expect(host.requests.map(request => request.url)).toEqual([PROFILE, USAGE])
 })
 
-test('a config file that names no account stays read', LINE_ON, async ($, on) => {
+test('a config file that names no account shares no record', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...STOCK, files: { [CONFIG]: '{}' } })
   await startSession($, host)
   await host.clock.advance(60000)
 
-  // The second fetch, one interval after the first, lands in the shared record.
-  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ fetchedAt: 1794996260000 })
+  expect(await bandText($)).toContain('5h:23%')
+  expect([...host.store.keys()]).toEqual([])
 })
 
 test('a config file that is no JSON counts as not read', LINE_ON, async ($, on) => {
@@ -727,6 +727,19 @@ test('numbers fetched with no identity outlast the first round with a key', LINE
   const after = await bandText($)
   expect(after).toContain('a@example.com')
   expect(after).toContain('5h:23%')
+})
+
+test('figures fetched before the first profile answer stay out of the shared record', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: { status: 500, text: '' }, [USAGE]: USED_23 } })
+  await startSession($, host)
+  host.answers[PROFILE] = ACCOUNT_A
+  host.answers[USAGE] = { status: 500, text: '' }
+  // The usage route fails after one minute. The profile answers after two, and the usage route fails again after three,
+  // in the first round with a key that finds the record due.
+  await host.clock.advance(180000)
+
+  expect(await bandText($)).toContain('5h:23%')
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: null, failure: 500, fetchedAt: null })
 })
 
 test('numbers fetched with no identity outlast a stored record with no body', LINE_ON, async ($, on) => {
@@ -770,6 +783,37 @@ test('a session that cannot read the config file takes no record from the store'
   await startSession($, host)
 
   expect(await bandText($)).toContain('5h:23%')
+})
+
+test('a profile of a different login than the config file\'s shares no record', LINE_ON, async ($, on) => {
+  // The handle belongs to the second organization of the account, and the config file still names the first.
+  const host = fakeHost(on, {
+    ...STOCK,
+    answers: { [PROFILE]: ORGANIZATION_2, [USAGE]: USED_23 },
+    files: { [CONFIG]: '{"oauthAccount":{"accountUuid":"u-1","organizationUuid":"o-1"}}' },
+  })
+  // A second session's record under the key of this session's profile, fetched as the clock started.
+  host.store.set(storeKey('u-1/o-2'), stored(80, 1794996200000))
+  await startSession($, host)
+
+  expect(await bandText($)).toContain('5h:23%')
+  expect([...host.store.keys()]).toEqual([storeKey('u-1/o-2')])
+  expect(host.store.get(storeKey('u-1/o-2'))).toEqual(stored(80, 1794996200000))
+})
+
+test('a profile that the config file does not confirm is asked again after each interval', LINE_ON, async ($, on) => {
+  // The config file names a second account in the organization of the profile.
+  const host = fakeHost(on, {
+    ...STOCK,
+    answers: { [PROFILE]: ORGANIZATION_1, [USAGE]: USED_23 },
+    files: { [CONFIG]: '{"oauthAccount":{"accountUuid":"u-2","organizationUuid":"o-1"}}' },
+  })
+  await startSession($, host)
+  await host.clock.advance(50000)
+  expect(sent(host, PROFILE)).toBe(1)
+
+  await host.clock.advance(10000)
+  expect(sent(host, PROFILE)).toBe(2)
 })
 
 test('a session that cannot read the config file asks for the profile after each interval', LINE_ON, async ($, on) => {
