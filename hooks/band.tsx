@@ -12,6 +12,10 @@ import type { UsageView } from './usage.ts'
 
 type BandHook = MatchedHook<'ui.render', { readonly component: 'AbovePrompt' }>
 
+// The engine keeps these cells at the right end of the band for its collapse control. The rule runs through them to
+// the edge of the band's column.
+const CONTROL_CELLS = 5
+
 // The fetched numbers and the identity belong to the stock login. Elsewhere the engine's own windows alone can open
 // the line.
 function usageView(usage: UsageFacts, facts: SessionFacts, env: EnvFacts, now: number, options: Options): UsageView {
@@ -52,9 +56,18 @@ export async function renderBand(
     return next(e)
   }
   const { Box, Link, Text } = $.ui.resolve(e)
+  // A surface that gives no width gets no rule, because a rule has no length of its own. The engine cuts a Text at
+  // the width of the band's body, so a Box of the rule's width takes the rule past it. The prompt's own rules use the
+  // same theme key, which gives the rule their color in each theme.
+  const rules = Number.isFinite(width) ? ['─'.repeat(width + CONTROL_CELLS)] : []
 
   return (
     <Box flexDirection="column">
+      {rules.map(rule => (
+        <Box width={rule.length}>
+          <Text color="promptBorder">{rule}</Text>
+        </Box>
+      ))}
       {lines.map(line => (
         <Text maxLines={1} wrap="truncate-end">
           {joinChips(line).map(part => {

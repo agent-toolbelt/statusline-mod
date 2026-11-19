@@ -7,13 +7,17 @@ prompt cache served.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/band-dark.svg">
-  <img src="assets/band-light.svg" alt="The three lines of the status line with sample data">
+  <img src="assets/band-light.svg" alt="The rule and the three lines of the status line with sample data">
 </picture>
 
 The picture shows the status line with sample data. Line 1 shows the session (the context in use, the prompt cache's
 share and age, the model and the effort), and line 2 the place (the directory, or the git repository with its branch,
 its changed files and the rest of its git state). Line 3, the usage limits, needs the option `usage_line`. The mod
 leaves out a chip whose fact it does not have, and a line that has no chip.
+
+A rule above the lines sets the status line apart from the conversation. The rule spans the width of the band, and it
+has the color that the client's theme gives the border of the prompt, so it follows the theme as the two rules of the
+prompt do.
 
 The next picture shows the row of one subagent, with sample data as well.
 
@@ -233,6 +237,9 @@ nearest of 256 colors to any other, and it sends no color while `NO_COLOR` is se
 that the mod writes itself. A `NO_COLOR` that is set and not empty removes them, unless `FORCE_COLOR` is set and not
 empty.
 
+The rule above the lines takes no color from this table. It names the theme key `promptBorder`, and the client draws it
+in the color that the session's theme holds for that key.
+
 ## What the mod reads and sends
 
 ### With the default options
@@ -360,6 +367,12 @@ in steps of 5 seconds. The mod reads the repository and the branch of an agent's
 `cwd` chip inside a git repository too. White is the color of an agent's name, so the name cannot be read against a
 light terminal background. The mod writes the colors of a row as 24-bit codes, on a terminal with no truecolor support
 as well.
+
+**Band.** The client gives the band a width that leaves five cells at the right end for its collapse control (`[-]`).
+The rule is five cells longer than that width, so it reaches the right edge of the band. While the status line is the
+first row of the band, the client draws the control on top of the rule. A client that keeps another number of cells
+there would get a rule that is too short or too long. In shell mode the two rules of the prompt change their color, and
+the rule of the band keeps the color of the prompt's border.
 
 **Cache age.** After a resume, `cache_age` counts from the time that the transcript gives for the last answer. That time
 is later than the start of the request, so the age reads too low, by the length of that answer at most. A resume after a

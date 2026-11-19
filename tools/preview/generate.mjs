@@ -20,9 +20,13 @@ const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 const NOW = Date.UTC(2026, 0, 21, 9)
 
-// A terminal of 120 columns gives the band 115 cells and a top-level agent row 114.
+// A terminal of 120 columns gives the band 115 cells and a top-level agent row 114. The rule above the band has the
+// width of the terminal.
 const BAND_COLUMNS = 115
 const ROW_COLUMNS = 114
+const RULE_COLUMNS = 120
+// The rule has the theme's color for the border of the prompt. This gray is that color in the client's dark theme.
+const RULE_FILL = '#888888'
 const FETCH_INTERVAL_SECONDS = 60
 
 const session = {
@@ -166,12 +170,16 @@ function bandLines() {
     staleAfterMs(FETCH_INTERVAL_SECONDS),
   )
   const hidden = new Set()
+  const rule = { fill: RULE_FILL, isBold: false, isRule: true, text: '─'.repeat(RULE_COLUMNS) }
 
   return [
-    composeLine(sessionChips(session, NOW), hidden, BAND_COLUMNS, SESSION_DROP),
-    composeLine(placeChips(place, '/home/user', false), hidden, BAND_COLUMNS, PLACE_DROP),
-    composeLine(usageChips(view, NOW), hidden, BAND_COLUMNS, USAGE_DROP, USAGE_GLYPH),
-  ].map(bandRuns)
+    [rule],
+    ...[
+      composeLine(sessionChips(session, NOW), hidden, BAND_COLUMNS, SESSION_DROP),
+      composeLine(placeChips(place, '/home/user', false), hidden, BAND_COLUMNS, PLACE_DROP),
+      composeLine(usageChips(view, NOW), hidden, BAND_COLUMNS, USAGE_DROP, USAGE_GLYPH),
+    ].map(bandRuns),
+  ]
 }
 
 function agentLines() {
@@ -199,6 +207,15 @@ function drawLine(runs, left, baseline) {
   const strokes = []
   let cells = 0
   const spans = runs.map(run => {
+    if (run.isRule === true) {
+      // The `─` of some fonts is narrower than a cell, so a row of them would show gaps. One stroke stands for the row.
+      const length = cellWidth(run.text)
+      const origin = `${px(left + cells * CELL)} ${px(baseline)}`
+      strokes.push(`<path transform="translate(${origin})" d="M0 -4.6H${px(length * CELL)}" stroke="${run.fill}"/>`)
+      cells += length
+
+      return `<tspan>${' '.repeat(length)}</tspan>`
+    }
     let text = ''
     for (const char of run.text) {
       const path = DRAWN.get(char)
@@ -251,7 +268,7 @@ function picture(title, lines, variant) {
 
 const PICTURES = [
   ['agent-row', 'The row of a running agent in the agent list', agentLines()],
-  ['band', 'The three lines of the status line above the prompt', bandLines()],
+  ['band', 'The rule and the three lines of the status line above the prompt', bandLines()],
   ['palette', 'The colors of the status line', paletteLines()],
 ]
 
