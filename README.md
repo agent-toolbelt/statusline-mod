@@ -113,8 +113,9 @@ From a line that is too wide the mod drops `cache`, then `cache_age`, then `effo
 | `git_worktree` | `gwt` | A linked worktree |
 
 The line starts with `branch` inside a git repository whose branch the mod can read, and with `cwd` anywhere else. The
-repository's name comes from the `origin` remote, and from the repository's folder where there is no such remote. A
-detached head reads `HEAD`.
+repository's name comes from the `origin` remote, and from the repository's folder where there is no such remote. The
+folder also gives the name where the mod can make no web address from the remote's address, as with an address in git's
+remote helper form such as `hg::https://example.org/team/app`. A detached head reads `HEAD`.
 
 The mod reads `refs/remotes/<remote>/HEAD` for each remote that the repository's config names. A branch that one of
 these heads points to is a default branch, and the mod draws its name in green. `main` and `master` count as default
@@ -248,7 +249,9 @@ The mod sends nothing over the network. It reads:
   `origin` remote and the rate limit windows
 
 Each `git` call runs with `GIT_OPTIONAL_LOCKS=0`, so a status read takes no lock on the index. The mod keeps what it
-reads in the client's session state under the plugin's name, where other installed mods can read it.
+reads in the client's session state under the plugin's name, where other installed mods can read it. Of the `origin`
+remote it keeps the repository's name and its web address there. The remote's own address can carry a user and a token,
+so the mod leaves that address out of the state.
 
 ### With the usage line on
 
@@ -265,46 +268,68 @@ the length of the round.
 of the file leaves the function that reads it. The mod compares the kind of the session's credential (an API key, none
 or a subscription login), and on a subscription login the two ids, with those of the round before. A read of the file
 that fails gives no ids, so it differs from a read that gave some. On a difference the mod takes the login for changed:
-it drops the identity and the figures it holds, and the round goes on like the first round of a session.
+it drops the identity and the figures it holds, and the round goes on like the first round of a session. Where the login
+before was a subscription login, the mod also drops the two windows that the client measured for it, so that line 3
+shows the fetched windows of a new subscription login until the client reports its own again.
+
+While the mod cannot read the file at all, as with a missing file or one above the 4 MiB that the client lets a mod read
+at once, it cannot see a change of the login there. A switch between two subscription logins then shows only in the
+answer of the profile route, so the mod asks that route once per fetch interval, and once an hour where the interval is
+longer than that. Line 3 can therefore show one login's figures beside the email and the plan of a second one. The
+earlier email and plan stay until the next profile answer, which at an interval above one hour is up to an hour away. An
+answer that names a different account, email or organization replaces them and drops the fetched figures, but the two
+windows that the client measured stay until the client reports its own again. In such a round the mod also keeps the
+usage answer in the session state alone, because in the store the figures of a second login would land under the key of
+the first.
 
 **The requests.** In a session that runs on the client's own subscription login, the mod sends up to two requests, each
 a `GET` with the header `anthropic-beta: oauth-2025-04-20` and the handle:
 
-- `https://api.anthropic.com/api/oauth/profile`, once an hour and after a change of the login, for the email, the ids of
-  the account and its organization, the plan and its rate limit tier
+- `https://api.anthropic.com/api/oauth/profile`, once an hour and after a change of the login, for the email and the id
+  of the account, the id and the rate limit tier of its organization, and the plan. While the mod cannot read the config
+  file, this request leaves once per fetch interval where that is shorter than an hour.
 - `https://api.anthropic.com/api/oauth/usage`, once per fetch interval, for the spend and the windows
 
-Neither route is part of a documented API, so either one can change or go away without notice.
+Neither route is part of a documented API, so the mod cannot rely on either one to stay as it is.
 
 A request fails at once when the client refuses it or when it ends with no answer. It also fails when its answer has a
-status other than 200 or a body that the mod cannot use, or when no answer comes within 30 seconds. After each failure,
-a refusal included, the mod waits before it asks that route again: 2 minutes after the first failure in a row, then 4,
-then 8, and 10 minutes from the fourth on. Where the failed answer carries a `Retry-After` header, its time replaces
-that wait, raised to 1 minute or cut to 1 hour.
+status other than 200 or a body that the mod cannot use, or when no answer comes within 30 seconds. The mod can use the
+body of a usage answer only where it holds a reading, so an answer with status 200 and no reading is a failed one. A
+reading is a window with its share in use, the share of the extra usage or its amount together with its limit, or the
+word that extra usage is off. After each failure, a refusal included, the mod waits before it asks that route again: 2
+minutes after the first failure in a row, then 4, then 8, and 10 minutes from the fourth on. Where the failed answer
+carries a `Retry-After` header, its time replaces that wait, raised to 1 minute or cut to 1 hour.
 
 The mod shows no message for a failed request, and it keeps the figures of the last good answer on the line through the
 failures. While the mod has a good answer of neither route, line 3 shows the two windows that the client reports, and it
 stays hidden where the client reports none.
 
-**The session state.** With the usage line on, the mod's part of the client's session state holds the account's email,
-the ids of the account and its organization, the plan and its rate limit tier, and the usage figures. Each other
-installed mod can read the session state.
+**The session state.** With the usage line on, the mod's part of the client's session state holds the email and the id
+of the account, the id and the rate limit tier of its organization, the plan, and the usage figures. Each other
+installed mod can read the session state. The address of the `origin` remote can carry a user and a token, so of that
+remote the state holds the repository's name and its web address alone.
 
 **The store.** The mod also keeps the answer of the usage route in the plugin's store, a JSON file under the client's
 configuration directory. The key holds the account's id, or its email where the profile names no id, and the
-organization's id where the profile names one. The sessions of one account and organization share the record, so
-together they send one usage request per interval. The record holds the present backoff, the reset times and shares of
-the windows, the spend figures, the time of the fetch and the time of the next try. While the profile route has named no
-account the mod has no key for the store, and the answer stays in the session state alone.
+organization's id. A profile that names no organization gives no key. The sessions of one account and organization share
+the record. A session writes the time of its next try into the record before it asks, and a second session that reads
+the record after that write asks nothing until that time. The store has no write that tests a value first, so two
+sessions that find the record due at the same moment can both ask. The record holds the present backoff, the reset times
+and shares of the windows, the spend figures, the time of the fetch and the time of the next try. The answer stays in
+the session state alone while the mod cannot read the config file, and while it has no key for the store: the profile
+names no organization, or the profile route has named no account yet.
 
 ### When no request leaves
 
 - An API key pays for the session.
 - `ANTHROPIC_BASE_URL` names an address other than `https://api.anthropic.com` or `https://api.claude.com`.
 - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set.
-- `CLAUDE_CODE_USE_BEDROCK` or `CLAUDE_CODE_USE_VERTEX` is on.
+- `CLAUDE_CODE_USE_BEDROCK` or `CLAUDE_CODE_USE_VERTEX` is on. As in the client, the values `1`, `on`, `true` and `yes`
+  count as on, in any letter case.
 - The client holds no first-party credential for the session, as with no login, through a gateway or on a third-party
   provider.
+- The mod cannot read `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_BEDROCK` or `CLAUDE_CODE_USE_VERTEX`. A variable that the
+  mod cannot read may still name a gateway, so such a session counts as one on a custom endpoint until its next start.
 - `usage_fetch_interval_seconds` is zero.
 - `usage_line` is off.
 
@@ -313,9 +338,12 @@ config file nor the store, and empties the usage figures in its state. A record 
 session may still use it.
 
 On Bedrock, on Vertex and at an `ANTHROPIC_BASE_URL` other than the two addresses above, a round ends before the mod
-asks for the handle. With an API key or with no handle it ends right after that ask. The mod then keeps the kind of the
-credential in its state and drops the identity and the figures of a subscription login that the session had before. In
-these cases the mod reads neither the config file nor the store.
+asks for the handle, and the mod empties the usage figures in its state. The same holds where the mod cannot read one of
+the three variables that it reads the endpoint from. The state outlives a reload of the mod, and this step leaves no
+identity and no fetched figure of an earlier login in it. With an API key or with no handle a round ends right after the
+mod has asked for the handle. The mod then keeps the kind of the credential in its state and drops the identity and the
+figures of a subscription login that the session had before, together with the two windows that the client measured for
+that login. In these cases the mod reads neither the config file nor the store.
 
 While `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set, a round on a subscription login runs in full: the mod reads the
 two ids from the config file and asks for its requests, and the client refuses each request that carries the handle. A
@@ -326,10 +354,15 @@ refusal is a failed request, so the mod asks again after the waits named above.
 **Agent rows.** The client asks for a row again each 5 seconds and on a change of the agent's status, so `elapsed` moves
 in steps of 5 seconds. The mod reads the repository and the branch of an agent's directory through `git` alone. Without
 `git`, or when its call fails or runs past `git_timeout_ms`, an agent in a directory other than the session's gets a
-`cwd` chip inside a git repository too. An agent's name is white, and a terminal with a light background cannot show it.
-The mod writes the colors of a row as 24-bit codes, on a terminal with no truecolor support as well.
+`cwd` chip inside a git repository too. White is the color of an agent's name, so the name cannot be read against a
+light terminal background. The mod writes the colors of a row as 24-bit codes, on a terminal with no truecolor support
+as well.
 
-**Fetched chips.** `usage_account`, `usage_plan`, `usage_fable` and `usage_spend` need the client's own subscription
+**Cache age.** After a resume, `cache_age` counts from the time that the transcript gives for the last answer. That time
+is later than the start of the request, so the age reads too low, by the length of that answer at most. A resume after a
+request that failed takes `cache`, `cache_age` and `effort` from the request before it.
+
+**Fetched chips.** `usage_account`, `usage_fable`, `usage_plan` and `usage_spend` need the client's own subscription
 login. A session has none of the four when an API key pays for it, on Bedrock and Vertex, while
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set, and on a custom endpoint. Line 3 then shows `usage_session` and
 `usage_week` where the client reports those windows, and stays hidden where it reports none.
