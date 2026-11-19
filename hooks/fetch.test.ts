@@ -623,6 +623,31 @@ test('a round whose config file changed during the read asks no route', LINE_ON,
   expect(host.store.get(storeKey('b/o-b'))).toMatchObject({ body: { session: { percent: 23 } } })
 })
 
+// A config file of five megabytes whose account id lies in the first part of a read and its organization id in the
+// second.
+function splitConfig(accountId: string, organizationId: string): string {
+  const pad = 'x'.repeat(5242880)
+
+  return `{"oauthAccount":{"accountUuid":"${accountId}","pad":"${pad}","organizationUuid":"${organizationId}"}}`
+}
+
+test('a round whose config file changed between two parts inside one tick asks no route', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  // Written as the session starts, so the first round reads the file inside the 2 seconds after its change time.
+  rewrite(host, CONFIG, splitConfig('a', 'o-a'))
+  // A second login in a text of the same size takes the file's place after the first part, with no new change time.
+  let isArmed = true
+  host.afterRead = path => {
+    if (isArmed && path === CONFIG) {
+      isArmed = false
+      host.files[CONFIG] = splitConfig('b', 'o-b')
+    }
+  }
+  await startSession($, host)
+
+  expect(host.requests).toEqual([])
+})
+
 test('a config file that names no account stays read', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...STOCK, files: { [CONFIG]: '{}' } })
   await startSession($, host)

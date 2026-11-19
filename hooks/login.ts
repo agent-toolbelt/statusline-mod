@@ -81,6 +81,21 @@ export async function readLoginId($: EngineInterface, configPath: string | null)
   if (text === null) {
     return notRead()
   }
+  // On a file system with a coarse clock a later write could carry the same change time, and with the same size it
+  // leaves both stats equal. A read is settled where it started so long after the change time that no such write can
+  // follow.
+  const isSettled = readAt - before.mtimeMs >= SETTLED_MS
+  // Between two parts of a read that is not settled, such a write gives a text of two versions. A read in parts thus
+  // runs a second time, and two texts that differ count as a change during the read.
+  if (!isSettled && before.size > PART_BYTES) {
+    const again = await readParts($, configPath, before.size)
+    if (again === null) {
+      return notRead()
+    }
+    if (again !== text) {
+      return null
+    }
+  }
   const after = await $.fs.stat(configPath).catch(() => null)
   if (after === null) {
     return notRead()
@@ -89,9 +104,8 @@ export async function readLoginId($: EngineInterface, configPath: string | null)
     return null
   }
   const login = parseLogin(text)
-  // On a file system with a coarse clock a later write could carry the same change time, so a read that close to the
-  // change keeps no record and the next call reads the file again.
-  lastRead = readAt - before.mtimeMs >= SETTLED_MS ? { changedAt: before.mtimeMs, login, size: before.size } : null
+  // A read that is not settled keeps no record, so the next call reads the file again.
+  lastRead = isSettled ? { changedAt: before.mtimeMs, login, size: before.size } : null
 
   return login
 }
