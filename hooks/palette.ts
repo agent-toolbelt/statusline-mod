@@ -17,9 +17,11 @@ export type Chip = { name: string; spans: readonly Span[] }
 const LINK_LIMIT = 2048
 
 // A control character in a text child makes the engine refuse the band's whole tree, and in an agent row's body it
-// reaches the terminal as an escape.
+// reaches the terminal as an escape. A mark that sets the direction of a text runs on over the chips after it once a
+// cut takes its closing mark, and a line or paragraph separator makes a row taller. The marks are named one by one,
+// because the format category as a whole holds the joiner of a joined emoji too.
 export function sanitize(text: string): string {
-  return text.replace(/\p{Cc}/gu, '')
+  return text.replace(/[\p{Cc}\u{2028}\u{2029}\u{202a}-\u{202e}\u{2066}-\u{2069}]/gu, '')
 }
 
 function safeHref(href: string): string | null {
