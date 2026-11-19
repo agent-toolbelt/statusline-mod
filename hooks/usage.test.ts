@@ -142,3 +142,15 @@ test('a stored value of a foreign shape reads as no record', () => {
   expect(readRecord({ ...claim, nextAt: 'soon' })).toBeNull()
   expect(readRecord(claim)).toEqual(claim)
 })
+
+test('a stored record gives the fields that this version knows alone', () => {
+  const known = {
+    backoffMs: null,
+    body: { fable: null, isSpendOff: false, session: { percent: 23, resetsAt: null }, spend: null, week: null },
+    fetchedAt: NOW,
+    nextAt: SOON,
+  }
+  const session = { email: 'a@example.com', percent: 23, resetsAt: null }
+
+  expect(readRecord({ ...known, body: { ...known.body, session }, owner: 'a@example.com' })).toEqual(known)
+})

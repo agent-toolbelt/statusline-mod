@@ -122,8 +122,27 @@ function isBody(value: unknown): value is UsageBody | null {
     isWindow(raw['session']) && isSpend(raw['spend']) && isWindow(raw['week']))
 }
 
+function storedWindow(window: FetchedWindow | null): FetchedWindow | null {
+  return window === null ? null : { percent: window.percent, resetsAt: window.resetsAt }
+}
+
+function storedSpend(spend: FetchedSpend | null): FetchedSpend | null {
+  return spend === null ? null : { limitCents: spend.limitCents, percent: spend.percent, usedCents: spend.usedCents }
+}
+
+function storedBody(body: UsageBody | null): UsageBody | null {
+  return body === null ? null : {
+    fable: storedWindow(body.fable),
+    isSpendOff: body.isSpendOff,
+    session: storedWindow(body.session),
+    spend: storedSpend(body.spend),
+    week: storedWindow(body.week),
+  }
+}
+
 // The store is shared with the account's other sessions, which may run a later version of the mod, and a person can
-// edit its file.
+// edit its file. The checks prove the fields that they ask about and leave the rest in the object. Each installed mod
+// reads the state, so the record is built anew from the checked fields.
 export function readRecord(value: unknown): UsageRecord | null {
   const raw = object(value)
   if (raw === null) {
@@ -133,7 +152,7 @@ export function readRecord(value: unknown): UsageRecord | null {
   if (!isTime(backoffMs) || !isBody(body) || !isTime(fetchedAt) || !isTime(nextAt)) {
     return null
   }
-  return { backoffMs, body, fetchedAt, nextAt }
+  return { backoffMs, body: storedBody(body), fetchedAt, nextAt }
 }
 
 export function nextBackoffMs(earlier: number | null): number {
