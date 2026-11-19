@@ -9,6 +9,7 @@ import {
 
 const ONE_HOUR = 3600000
 const CLAIM_MS = 60000
+const ANSWER_LIMIT_MS = 30000
 
 // One round at a time, so a tick that comes while a request is under way leaves it alone.
 let isRunning = false
@@ -50,24 +51,34 @@ async function readLoginId($: EngineInterface, configPath: string | null): Promi
   return accountId === null || organizationId === null ? accountId : `${accountId}/${organizationId}`
 }
 
-// A request that carries the handle goes to api.anthropic.com alone, so each call spells its address as a literal.
-async function sendProfile($: EngineInterface, handle: string): Promise<HttpResponse | null> {
-  return $.http.fetch('https://api.anthropic.com/api/oauth/profile', {
-    auth: handle,
-    headers: { 'anthropic-beta': 'oauth-2025-04-20' },
-    method: 'GET',
-  }).catch(() => null)
+// Built apart from the request, so the timer's closure holds no handle.
+function answerLimit($: EngineInterface): { reached: Promise<null>; stop: () => void } {
+  let reach: (value: null) => void = () => undefined
+  const reached = new Promise<null>(resolve => {
+    reach = resolve
+  })
+  const timer = $.clock.after(ANSWER_LIMIT_MS, () => reach(null))
+
+  return { reached, stop: () => timer.cancel() }
 }
 
-async function sendUsage($: EngineInterface, handle: string): Promise<HttpResponse | null> {
-  return $.http.fetch('https://api.anthropic.com/api/oauth/usage', {
-    auth: handle,
-    headers: { 'anthropic-beta': 'oauth-2025-04-20' },
-    method: 'GET',
-  }).catch(() => null)
+// The mod API names no time limit for a request, and one that never settles would hold back each later round. An
+// answer that comes after the limit is left unread. A request that carries the handle goes to api.anthropic.com
+// alone, so each call spells its address as a literal.
+async function send($: EngineInterface, route: 'profile' | 'usage', handle: string): Promise<HttpResponse | null> {
+  const limit = answerLimit($)
+  const init = { auth: handle, headers: { 'anthropic-beta': 'oauth-2025-04-20' }, method: 'GET' }
+  const request = route === 'profile'
+    ? $.http.fetch('https://api.anthropic.com/api/oauth/profile', init)
+    : $.http.fetch('https://api.anthropic.com/api/oauth/usage', init)
+  const answer = await Promise.race([request.catch(() => null), limit.reached])
+  limit.stop()
+
+  return answer
 }
 
-// A wait the server asked for leaves the backoff where it was, so the failures before it still count after it.
+// A server's wait gives the time of the next try and says nothing about the outage, so the backoff keeps its length
+// for the next failure. Each wait counts from the failure, so a request that ran into the limit still waits in full.
 function booked(
   backoffMs: number | null, answer: HttpResponse | null, now: number,
 ): { backoffMs: number | null; nextAt: number } {
@@ -88,11 +99,12 @@ async function askProfile($: EngineInterface, facts: UsageFacts, handle: string)
   if (!isDue(profile.nextAt, now, ONE_HOUR)) {
     return facts
   }
-  const answer = await sendProfile($, handle)
+  const answer = await send($, 'profile', handle)
+  const answeredAt = await $.clock.now()
   const identity = answer?.status === 200 ? parseProfile(parseJson(answer.text)) : null
   const earlierKey = profile.identity?.key ?? null
   const next: UsageFacts = identity === null
-    ? { ...facts, profile: { ...profile, ...booked(profile.backoffMs, answer, now) } }
+    ? { ...facts, profile: { ...profile, ...booked(profile.backoffMs, answer, answeredAt) } }
     : {
       ...facts,
       profile: { backoffMs: null, fetchedAt: now, identity, nextAt: now + ONE_HOUR },
@@ -105,16 +117,16 @@ async function askProfile($: EngineInterface, facts: UsageFacts, handle: string)
 
 // A failed answer keeps the numbers of the last good one, and their time, so they age as they should.
 function settled(
-  record: UsageRecord | null, answer: HttpResponse | null, now: number, intervalMs: number,
+  record: UsageRecord | null, answer: HttpResponse | null, sentAt: number, answeredAt: number, intervalMs: number,
 ): UsageRecord {
   const body = answer?.status === 200 ? parseUsage(parseJson(answer.text)) : null
   if (body !== null) {
-    return { backoffMs: null, body, fetchedAt: now, nextAt: now + intervalMs }
+    return { backoffMs: null, body, fetchedAt: sentAt, nextAt: sentAt + intervalMs }
   }
   return {
     body: record?.body ?? null,
     fetchedAt: record?.fetchedAt ?? null,
-    ...booked(record?.backoffMs ?? null, answer, now),
+    ...booked(record?.backoffMs ?? null, answer, answeredAt),
   }
 }
 
@@ -139,13 +151,14 @@ async function askUsage($: EngineInterface, facts: UsageFacts, handle: string, i
     nextAt: now + CLAIM_MS,
   }
   await (address === null ? writeUsage($, { ...facts, usage: claim }) : $.store.set(address, claim))
-  const answer = await sendUsage($, handle)
+  const answer = await send($, 'usage', handle)
+  const answeredAt = await $.clock.now()
   // A second session that fetched while this answer was on its way holds the newer numbers. The claim carries the time
   // of the last fetch, which is ahead of the clock once the clock is set back, and it is no second session's fetch.
   const latest = address === null ? null : readRecord(await $.store.get(address))
   const isNewer = latest !== null && latest.fetchedAt !== null && latest.fetchedAt > now &&
     latest.fetchedAt !== claim.fetchedAt
-  const final = isNewer ? latest : settled(record, answer, now, intervalMs)
+  const final = isNewer ? latest : settled(record, answer, now, answeredAt, intervalMs)
   if (address !== null && !isNewer) {
     await $.store.set(address, final)
   }

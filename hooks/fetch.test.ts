@@ -266,6 +266,22 @@ test('a clock that went back does not discard this session\'s answers', LINE_ON,
   expect(host.store.get(storeKey('a'))).toMatchObject({ body: { session: { percent: 23 } } })
 })
 
+test('a request with no answer ends as a failed one', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: ACCOUNT_A, [USAGE]: { ...USED_23, delayMs: 40000 } } })
+  await startSession($, host)
+  // The answer of 23 comes ten seconds after the limit of 30 seconds ran out.
+  await host.clock.advance(40000)
+  expect(await bandText($)).not.toContain('5h:23%')
+  expect(host.store.get(storeKey('a'))).toMatchObject({ body: null })
+  // The failure at 30 seconds waits two minutes.
+  await host.clock.advance(100000)
+  expect(sent(host, USAGE)).toBe(1)
+
+  host.answers[USAGE] = USED_23
+  await host.clock.advance(10000)
+  expect(sent(host, USAGE)).toBe(2)
+})
+
 test('an API key session shows no fetched chip', LINE_ON, async ($, on) => {
   const host = fakeHost(on, STOCK)
   await startSession($, host)
