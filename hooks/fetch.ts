@@ -186,11 +186,11 @@ async function askUsage(
   const answer = await send($, 'usage', handle)
   const answeredAt = await $.clock.now()
   const own = settled(record, answer, now, answeredAt, intervalMs)
-  // A stored fetch time that differs from the claim's marks numbers that a second session fetched since the claim.
-  // Those with a fetch time after this request's start are the newer ones, and where this session's answer failed,
-  // each of them is: a failed request must not write over a good answer. The claim of this session can show a time
-  // after `now` too: it keeps the time of the fetch before it, which lies after `now` where the machine's clock has
-  // moved backwards. A time equal to the claim's is thus no second session's fetch.
+  // A stored fetch time that differs from the claim's marks numbers that a second session wrote since the claim. Those
+  // with a fetch time after this request's start are the newer ones, and where this session's answer failed, each of
+  // them wins: a failed request must not write over a good answer. The claim of this session can show a time after
+  // `now` too: it keeps the time of the fetch before it, which lies after `now` where the machine's clock has moved
+  // backwards. A time equal to the claim's is thus no second session's fetch.
   const latest = address === null ? null : readRecord(await $.store.get(address))
   const isNewer = latest !== null && latest.fetchedAt !== null && latest.fetchedAt !== claim.fetchedAt &&
     (latest.fetchedAt > now || own.failure !== null)
