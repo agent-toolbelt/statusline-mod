@@ -16,8 +16,9 @@ function fileHost(text: string): EngineInterface {
 }
 
 function userRows(count: number): string {
-  return Array.from({ length: count }, () => `{"type":"user","message":{"role":"user","content":"${'u'.repeat(1000)}"}}`)
-    .join('\n')
+  const row = `{"type":"user","message":{"role":"user","content":"${'u'.repeat(1000)}"}}`
+
+  return Array.from({ length: count }, () => row).join('\n')
 }
 
 test('the seed takes the last main row and walks back for the lifetime', async () => {
@@ -30,7 +31,8 @@ test('the seed takes the last main row and walks back for the lifetime', async (
       '"cache_creation":{"ephemeral_5m_input_tokens":300,"ephemeral_1h_input_tokens":0}}}}',
     '{"type":"assistant","timestamp":"2026-11-18T10:00:00.000Z","isSidechain":false,"effort":"high",' +
       '"message":{"role":"assistant","usage":{"input_tokens":2,"cache_read_input_tokens":900,' +
-      '"cache_creation_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0}}}}',
+      '"cache_creation_input_tokens":0,' +
+      '"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0}}}}',
   ].join('\n')
 
   expect(await readSeed(fileHost(text), '/session.jsonl')).toEqual({

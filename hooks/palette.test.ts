@@ -10,9 +10,9 @@ test('the fill color changes at 60 and at 85', () => {
 })
 
 test('a span holds no control character and no unsafe link', () => {
-  expect(span('a\u001b[2J\nb\u009bc').text).toBe('a[2Jbc')
+  expect(span('a\u{1b}[2J\nb\u{9b}c').text).toBe('a[2Jbc')
   expect(span('a\u{202e}b').text).toBe('ab')
-  expect(span('x', 'blue', false, 'https://e.com/a\u0007b').href).toBeNull()
+  expect(span('x', 'blue', false, 'https://e.com/a\u{7}b').href).toBeNull()
   expect(span('x', 'blue', false, 'https://e.com/a b').href).toBeNull()
   expect(span('x', 'blue', false, 'javascript:x').href).toBeNull()
   expect(span('x', 'blue', false, 'https://e.com/a').href).toBe('https://e.com/a')
@@ -28,5 +28,5 @@ test('an address above 2048 characters is no link', () => {
 
 test('the painter writes no escape without color', () => {
   expect(paintSgr([span('hi', 'red', true)], false)).toBe('hi')
-  expect(paintSgr([span('hi', 'red', true)], true)).toBe('\u001b[1m\u001b[38;2;247;118;142mhi\u001b[0m')
+  expect(paintSgr([span('hi', 'red', true)], true)).toBe('\u{1b}[1m\u{1b}[38;2;247;118;142mhi\u{1b}[0m')
 })
