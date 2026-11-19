@@ -570,13 +570,13 @@ test('a config file that is back after a round without it is read again', LINE_O
 })
 
 test('a second rewrite inside the same tick of the file clock is read', LINE_ON, async ($, on) => {
-  const host = fakeHost(on, STOCK)
+  const host = fakeHost(on, { ...STOCK, readDelayMs: 1500 })
   await startSession($, host)
   await host.clock.advance(9000)
   rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b"}}')
   host.answers[PROFILE] = ACCOUNT_B
-  // This round reads the file one second after its change time.
-  await host.clock.advance(1000)
+  // This round starts its read one second after the file's change time and ends it 2.5 seconds after that time.
+  await host.clock.advance(3000)
   expect(sent(host, PROFILE)).toBe(2)
 
   // A third login in a text of the same size, with the change time of the second.
