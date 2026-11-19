@@ -270,17 +270,20 @@ or a subscription login), and on a subscription login the two ids, with those of
 that fails gives no ids, so it differs from a read that gave some. On a difference the mod takes the login for changed:
 it drops the identity and the figures it holds, and the round goes on like the first round of a session. Where the login
 before was a subscription login, the mod also drops the two windows that the client measured for it, so that line 3
-shows the fetched windows of a new subscription login until the client reports its own again.
+shows the fetched windows of a new subscription login until the client reports its own again. The mod drops the fetched
+figures and the two windows in the same way where the two ids did not change and the hourly profile answer names a
+different account, email or organization than the answer before it.
 
 While the mod cannot read the file at all, as with a missing file or one above the 4 MiB that the client lets a mod read
 at once, it cannot see a change of the login there. A switch between two subscription logins then shows only in the
 answer of the profile route, so the mod asks that route once per fetch interval, and once an hour where the interval is
-longer than that. Line 3 can therefore show one login's figures beside the email and the plan of a second one. The
-earlier email and plan stay until the next profile answer, which at an interval above one hour is up to an hour away. An
-answer that names a different account, email or organization replaces them. With that answer the mod also drops the
-fetched figures and the two windows that the client measured, so line 3 shows the fetched windows of the new login until
-the client reports its own again. In such a round the mod also keeps the usage answer in the session state alone,
-because in the store the figures of a second login would land under the key of the first.
+longer than that. Line 3 can therefore show one login's figures beside the email and the plan of a second one. The mod
+asks the profile route again within the hour at the latest, and when a request fails it asks again after the waits named
+below. The earlier email and plan stay until the next good answer of that route. An answer that names a different
+account, email or organization replaces them. With that answer the mod also drops the fetched figures and the two
+windows that the client measured, so line 3 shows the fetched windows of the new login until the client reports its own
+again. In such a round the mod also keeps the usage answer in the session state alone, because in the store the figures
+of a second login would land under the key of the first.
 
 **The requests.** In a session that runs on the client's own subscription login, the mod sends up to two requests, each
 a `GET` with the header `anthropic-beta: oauth-2025-04-20` and the handle:
