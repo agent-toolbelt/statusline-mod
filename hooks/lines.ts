@@ -46,7 +46,8 @@ function cacheChip(facts: SessionFacts): Chip | null {
   return share > 0 ? { name: 'cache', spans: [span('cache:', 'comment'), span(`${share}%`, 'green')] } : null
 }
 
-// A request that wrote both lifetimes counts as the longer one, because the cache is gone for certain only past it.
+// The hour is asked first. Where one request wrote at both lifetimes, a part of its prefix stays cached after the
+// five-minute part has run out, and the age chip must not call that cache expired.
 export function cacheLifetime(oneHourTokens: number | null, fiveMinuteTokens: number | null): number | null {
   if ((oneHourTokens ?? 0) > 0) {
     return ONE_HOUR
@@ -57,8 +58,9 @@ export function cacheLifetime(oneHourTokens: number | null, fiveMinuteTokens: nu
   return null
 }
 
-// A known lifetime warns just ahead of its own expiry. An unknown one warns at the shorter lifetime and turns red
-// only past the longer one, where the cache is gone for certain.
+// The first mark leaves time for one more request before the cache runs out: one minute of the five, ten of the
+// sixty. With no lifetime read yet either one may hold, so the marks are the two ends: amber where a five-minute cache
+// has run out, red where a one-hour cache has too.
 function ageMarks(lifetime: number | null): readonly [number, number] {
   if (lifetime === FIVE_MINUTES) {
     return [240000, FIVE_MINUTES]

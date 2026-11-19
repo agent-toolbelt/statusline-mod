@@ -160,7 +160,7 @@ test('a missing directory shows its identity in red and no count', () => {
   expect(colorsOf(bare, 'cwd')).toEqual(['red'])
 })
 
-test('the glyph rides on the first chip that stays', () => {
+test('the first chip shown carries the glyph, whose cells count against the width', () => {
   const chips = usageChips(MAX, 0)
   const shown = composeLine(chips, new Set(['usage_account']), 120, USAGE_DROP, USAGE_GLYPH)
 

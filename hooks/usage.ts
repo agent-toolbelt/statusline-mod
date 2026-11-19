@@ -149,8 +149,8 @@ export function nextBackoffMs(earlier: number | null): number {
 // The form RFC 9110 has servers send. A looser parse would read a stray text as a date.
 const HTTP_DATE = /^[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/
 
-// A date in the past most likely comes from a clock that differs from the server's, so the backoff decides the wait
-// instead.
+// The date is the server's and `now` is this machine's. A date that `now` has reached leaves no wait to count down:
+// the two clocks disagree, or the answer was long on its way. null hands the choice to the backoff.
 function dateWait(header: string, now: number): number | null {
   const at = HTTP_DATE.test(header) ? Date.parse(header) : NaN
 

@@ -30,7 +30,9 @@ function isWide(codePoint: number): boolean {
   return range !== undefined && range[0] <= codePoint
 }
 
-// A terminal draws a cluster as one unit, so its base and the code points that make it an emoji decide its width.
+// Summed over its code points, a family emoji would count once for each member, where a terminal shows one picture of
+// two cells. So the first code point that takes space sets the width, and an emoji selector or a joined pictograph
+// widens it to two cells.
 function clusterWidth(cluster: string): number {
   const base = [...cluster].find(point => !ZERO_WIDTH.test(point))
   if (base === undefined) {

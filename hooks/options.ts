@@ -19,7 +19,9 @@ function names(value: unknown): ReadonlySet<string> {
   return new Set(text.split(',').map(name => name.trim()).filter(name => name !== ''))
 }
 
-// An absent value reads as the manifest's default.
+// The client fills in the manifest's defaults before it hands the options over, so a fallback below is for a number
+// that is not above zero. The git budget then reads as its default, and the fetch interval as zero, which stops the
+// fetches.
 export function readOptions(raw: Readonly<Record<string, unknown>>): Options {
   return {
     gitTimeoutMs: positive(raw['git_timeout_ms']) ?? 500,

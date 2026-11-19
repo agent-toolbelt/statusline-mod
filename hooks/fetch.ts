@@ -47,9 +47,8 @@ function answerLimit($: EngineInterface): { reached: Promise<null>; stop: () => 
   return { reached, stop: () => timer.cancel() }
 }
 
-// The mod API names no time limit for a request, and one that never settles would hold back each later round. An
-// answer that comes after the limit is left unread. A request that carries the handle goes to api.anthropic.com
-// alone, so each call spells its address as a literal.
+// The mod API names no time limit for a request, and one that never settles would hold back each later round. A
+// request that carries the handle goes to api.anthropic.com alone, so each call spells its address as a literal.
 async function send($: EngineInterface, route: 'profile' | 'usage', handle: string): Promise<HttpResponse | null> {
   const limit = answerLimit($)
   const init = { auth: handle, headers: { 'anthropic-beta': 'oauth-2025-04-20' }, method: 'GET' }

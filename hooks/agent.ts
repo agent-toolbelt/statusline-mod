@@ -75,7 +75,8 @@ export function resolveLocation(
   return { branch: agentPlace.branch, isOnDefaultBranch: agentPlace.isOnDefaultBranch, kind: 'branch', repo }
 }
 
-// The texts come from a model or a person, so each one is compared and measured as the row will draw it.
+// Each candidate is cleaned before the choice: one that is empty after the cleaning must leave the choice to the
+// next, and the activity is hidden where it equals the name in this cleaned form.
 function nameText(row: AgentRow): string | null {
   return [row.name ?? '', row.type, row.description].map(sanitize).find(text => text !== '') ?? null
 }
@@ -138,17 +139,17 @@ export function agentChips(row: AgentRow, location: AgentLocation, now: number):
   ].filter(chip => chip !== null)
 }
 
-// The cut gives up one cell more than the row is over, for its ellipsis. One color is enough for a chip cut this
-// short, so it takes the color of its first part. A chip that its floor holds whole keeps its text, since an ellipsis
-// there would mark a cut that took nothing.
-function shrink(chips: readonly Chip[], name: string, budget: number, floor: number, isDropped: boolean): Chip[] {
+// The cut gives up one cell more than the row is over, for its ellipsis. It is made on the chip's text as a whole,
+// where the bounds of the parts are lost, so what is left takes the first part's color. A chip that its floor holds
+// whole keeps its text, since an ellipsis there would mark a cut that took nothing.
+function shrink(chips: readonly Chip[], name: string, budget: number, floor: number, isDroppable: boolean): Chip[] {
   const over = lineWidth(chips) - budget
   const chip = chips.find(one => one.name === name)
   if (over <= 0 || chip === undefined) {
     return [...chips]
   }
   const keep = chipWidth(chip) - over - 1
-  if (keep < floor && isDropped) {
+  if (keep < floor && isDroppable) {
     return chips.filter(one => one !== chip)
   }
   const text = chip.spans.map(part => part.text).join('')
@@ -161,9 +162,10 @@ function shrink(chips: readonly Chip[], name: string, budget: number, floor: num
   return chips.map(one => (one === chip ? cut : one))
 }
 
-// A summary cut short still says what the agent does, and a cut number says nothing, so the activity gives way
-// before any metric. Below six cells it says nothing either. The name and the place tell one row from the next, so
-// they never leave, and they shrink only once the metrics are gone.
+// The activity is a sentence, which still reads after a cut, and each chip of the drop order is one value, which
+// reads only whole. So the row shortens the activity first and drops those chips after it. Under six cells the
+// activity is a stub, and it leaves. The name and the place say which agent a row belongs to: they stay, and they are
+// cut only once the drop order is used up.
 export function fitAgentRow(chips: readonly Chip[], budget: number): Chip[] {
   const fitted = fitLine(shrink(chips, 'activity', budget, ACTIVITY_FLOOR, true), budget, AGENT_DROP)
   const placed = shrink(shrink(fitted, 'branch', budget, LOCATION_FLOOR, false), 'cwd', budget, LOCATION_FLOOR, false)

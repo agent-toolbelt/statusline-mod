@@ -32,7 +32,7 @@ function isStale(age: number, staleAfter: number): boolean | undefined {
   return mergeUsage(NO_LIVE, fetched, null, NOW, staleAfter).session?.isStale
 }
 
-test('a window whose reset passed is dropped, the engine\'s included', () => {
+test('a window ends at its reset time, and a lapsed engine window yields to the fetched one', () => {
   expect(merged(null, { session: { percent: 5, resetsAt: NOW - 1 } }, NOW, NOW).session).toBeNull()
   expect(merged(null, { session: { percent: 5, resetsAt: NOW } }, NOW, NOW).session).toBeNull()
   expect(merged(null, { session: { percent: 5, resetsAt: NOW + 1 } }, NOW, NOW).session?.percent).toBe(5)
@@ -57,11 +57,11 @@ test('the record reads stale after two missed intervals', () => {
   expect(isStale(61000, staleAfterMs(30))).toBe(false)
 })
 
-test('a record stamped ahead of the clock reads stale', () => {
+test('a fetch time in the future reads as stale', () => {
   expect(isStale(-1, staleAfterMs(60))).toBe(true)
 })
 
-test('the spend goes when its month closes', () => {
+test('the spend figure lasts through the month of its fetch and no longer', () => {
   const spend = { limitCents: 5000, percent: null, usedCents: 1200 }
   const fetchedAt = Date.parse('2026-11-15T12:00:00Z')
 
