@@ -39,7 +39,9 @@ export async function renderBand(
   const time = Math.max(stored, clock)
   // Where the terminal draws no hyperlink, the engine writes the address out after the text.
   const hasLinks = options.hasLinks && (e.surface !== 'terminal' || env.hasTerminalLinks)
-  const width = e.props.bodyColumns
+  // A surface that gives no width sets no limit. Compared with a width that is no number, each line would read as
+  // too wide and lose each chip of its drop order.
+  const width = Number.isFinite(e.props.bodyColumns) ? e.props.bodyColumns : Infinity
   const usage = usageFacts === null ? [] : usageChips(usageView(usageFacts, facts, env, time, options), time)
   const lines = [
     composeLine(sessionChips(facts, time), options.hiddenChips, width, SESSION_DROP),

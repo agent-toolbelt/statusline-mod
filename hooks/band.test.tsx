@@ -276,6 +276,17 @@ test('a hidden chip is not drawn', { options: { hidden_chips: 'model' } }, async
   expect(await bandChips($)).toEqual(['⌸ 412K/1M (41%)'])
 })
 
+test('a band with no width drops no chip', async ($, on) => {
+  const host = fakeHost(on, { usage: TOKENS })
+  await startSession($, host)
+  await runStep($, host, { effort: 'high', usage: CACHED })
+
+  // `⌸ 412K/1M (41%) │ cache:80% │ cache_age:0s │ Fable 5.2 │ high` is 61 cells.
+  expect(await bandChips($, { bodyColumns: 60 })).toEqual(['⌸ 412K/1M (41%)', 'cache_age:0s', 'Fable 5.2', 'high'])
+  expect(await bandChips($, { bodyColumns: undefined }))
+    .toEqual(['⌸ 412K/1M (41%)', 'cache:80%', 'cache_age:0s', 'Fable 5.2', 'high'])
+})
+
 test('a model switch redraws the model chip', async ($, on) => {
   const host = fakeHost(on)
   await startSession($, host)
