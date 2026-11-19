@@ -136,6 +136,10 @@ test('an agent in the session\'s place shows no location', () => {
   expect(locationChips('/w/folder', undefined)).toEqual([])
 })
 
+test('a folder chip names the last part of a Windows path', () => {
+  expect(locationChips('C:\\work\\jobs', null)).toEqual(['⌂ jobs'])
+})
+
 test('a token count above the window is held, and no window hides the chip', () => {
   expect(textOf(agentChips(row({ contextWindowSize: 200000, tokenCount: 900000 }), null, 0), 'context_tokens'))
     .toBe('200K/200K (100%)')
