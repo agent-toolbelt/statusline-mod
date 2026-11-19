@@ -237,12 +237,14 @@ function spendMeter(spend: FetchedSpend, fetchedAt: number, isStale: boolean): S
 // comment color once they are too old. An outage can fail both routes, and the line draws one status for it, the usage
 // route's where it has one.
 function failureOf(facts: UsageFacts | null): UsageView['failure'] {
-  const usage = facts?.usage ?? null
-  const profile = facts?.profile ?? null
+  if (facts === null) {
+    return null
+  }
+  const { profile, usage } = facts
   if (usage !== null && usage.failure !== null && usage.body === null) {
     return { route: 'usage', status: usage.failure }
   }
-  if (profile !== null && profile.failure !== null && profile.fetchedAt === null) {
+  if (profile.failure !== null && profile.fetchedAt === null) {
     return { route: 'profile', status: profile.failure }
   }
   return null

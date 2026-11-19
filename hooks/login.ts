@@ -14,9 +14,9 @@ export type LoginRead = { id: string | null; isRead: boolean }
 
 const NOT_READ: LoginRead = { id: null, isRead: false }
 
-// The last read that saw one version of the file, with the clock time at its start. The id stays out of the state,
-// which each installed mod reads with one call, so a reload of the mod reads the file one time.
-let lastRead: { changedAt: number; id: string | null; readAt: number; size: number } | null = null
+// The last read that saw one settled version of the file. The id stays out of the state, which each installed mod
+// reads with one call, so a reload of the mod reads the file one time.
+let lastRead: { changedAt: number; id: string | null; size: number } | null = null
 
 export function forgetLogin(): void {
   lastRead = null
@@ -70,10 +70,7 @@ export async function readLoginId($: EngineInterface, configPath: string | null)
   if (before === null || before.kind !== 'file') {
     return notRead()
   }
-  // On a file system with a coarse clock a later write could carry the same change time, so a read that close to it
-  // is read again.
-  if (lastRead !== null && lastRead.size === before.size && lastRead.changedAt === before.mtimeMs &&
-    lastRead.readAt - lastRead.changedAt >= SETTLED_MS) {
+  if (lastRead !== null && lastRead.size === before.size && lastRead.changedAt === before.mtimeMs) {
     return { id: lastRead.id, isRead: true }
   }
   if (before.size > LARGEST_FILE_BYTES) {
@@ -91,7 +88,11 @@ export async function readLoginId($: EngineInterface, configPath: string | null)
     return null
   }
   const login = parseLogin(text)
-  lastRead = login.isRead ? { changedAt: before.mtimeMs, id: login.id, readAt, size: before.size } : null
+  // On a file system with a coarse clock a later write could carry the same change time, so a read that close to the
+  // change keeps no record and the next call reads the file again.
+  lastRead = login.isRead && readAt - before.mtimeMs >= SETTLED_MS
+    ? { changedAt: before.mtimeMs, id: login.id, size: before.size }
+    : null
 
   return login
 }

@@ -7,7 +7,7 @@ import { renderBand, renderBandList } from './band.tsx'
 import { refreshAgents, refreshOnTrigger, refreshPlace } from './collect.ts'
 import type { EnvVars } from './environment.ts'
 import { configPath, hasColor, hasTerminalLinks, homeDir, isCustomEndpoint } from './environment.ts'
-import { usageRound } from './fetch.ts'
+import { dropMeasured, usageRound } from './fetch.ts'
 import { parseRemote } from './git.ts'
 import { time } from './json.ts'
 import { cacheLifetime } from './lines.ts'
@@ -175,7 +175,7 @@ async function startWork($: EngineInterface, options: Options): Promise<void> {
   void readSessionPlace($, options.gitTimeoutMs).catch(() => undefined)
   // The two windows outlive a reload, and after one the mod cannot name the login that they were measured for. A
   // window in the state is thus one that the engine reported since this start.
-  await updateSession($, facts => ({ ...facts, liveSession: null, liveWeek: null })).catch(() => undefined)
+  await dropMeasured($).catch(() => undefined)
   void usageRound($, options, env).catch(() => undefined)
   await fillSession($, async () => (await $.session.info()).transcriptPath, orderedIn)
   await tick($)

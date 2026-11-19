@@ -1,7 +1,7 @@
 import type { EngineInterface, HttpResponse } from 'claude-code'
 
 import type { Credential, EnvFacts, UsageFacts, UsageRecord } from '../types/index.d.ts'
-import { parseJson } from './json.ts'
+import { isSame, parseJson } from './json.ts'
 import type { LoginRead } from './login.ts'
 import { forgetLogin, readLoginId } from './login.ts'
 import type { Options } from './options.ts'
@@ -34,14 +34,6 @@ export function accountOf(facts: UsageFacts): { email: string | null } | null {
   const held = memoryOf(facts)
 
   return held === null ? null : { email: held.email }
-}
-
-function isEmpty(facts: UsageFacts): boolean {
-  const { profile } = facts
-
-  return facts.credential === 'none' && facts.generation === 0 && facts.usage === null &&
-    profile.backoffMs === null && profile.failure === null && profile.fetchedAt === null && profile.nextAt === null &&
-    profile.plan === null && profile.tier === null
 }
 
 function hasLoginChanged(earlier: LoginRead, read: LoginRead): boolean {
@@ -77,20 +69,20 @@ async function send($: EngineInterface, route: 'profile' | 'usage', handle: stri
 // for the next failure. Each wait counts from the failure, so a request that ran into the limit still waits in full.
 function booked(
   backoffMs: number | null, answer: HttpResponse | null, now: number,
-): { backoffMs: number | null; nextAt: number } {
+): { backoffMs: number | null; failure: number; nextAt: number } {
   const wait = retryAfterMs(answer?.headers['retry-after'] ?? null, now)
   if (wait !== null) {
-    return { backoffMs, nextAt: now + wait }
+    return { backoffMs, failure: answer?.status ?? 0, nextAt: now + wait }
   }
   const step = nextBackoffMs(backoffMs)
 
-  return { backoffMs: step, nextAt: now + step }
+  return { backoffMs: step, failure: answer?.status ?? 0, nextAt: now + step }
 }
 
 // The windows that the client measured belong to the login of their measure, and the band prefers them to the
 // fetched ones. An idle session gets no new measure, so they leave with their login, ahead of the write that shows
 // the next one.
-async function dropMeasured($: EngineInterface): Promise<void> {
+export async function dropMeasured($: EngineInterface): Promise<void> {
   await updateSession($, facts => ({ ...facts, liveSession: null, liveWeek: null }))
 }
 
@@ -113,7 +105,7 @@ async function askProfile(
   if (parsed === null) {
     const failed: UsageFacts = {
       ...facts,
-      profile: { ...profile, ...booked(profile.backoffMs, answer, answeredAt), failure: answer?.status ?? 0 },
+      profile: { ...profile, ...booked(profile.backoffMs, answer, answeredAt) },
     }
     await writeUsage($, failed)
 
@@ -147,12 +139,12 @@ function settled(
   if (body !== null) {
     return { backoffMs: null, body, failure: null, fetchedAt: sentAt, nextAt: sentAt + intervalMs }
   }
-  const { backoffMs, nextAt } = booked(record?.backoffMs ?? null, answer, answeredAt)
+  const { backoffMs, failure, nextAt } = booked(record?.backoffMs ?? null, answer, answeredAt)
 
   return {
     backoffMs,
     body: record?.body ?? null,
-    failure: answer?.status ?? 0,
+    failure,
     fetchedAt: record?.fetchedAt ?? null,
     nextAt,
   }
@@ -209,7 +201,7 @@ async function askUsage(
 // The memory comes before the state's write, so a write that does not land leaves a memory that describes no state,
 // and the next round starts over again.
 async function startOver(
-  $: EngineInterface, held: LoginMemory, next: UsageFacts, isLoginChange: boolean,
+  $: EngineInterface, held: LoginMemory | null, next: UsageFacts, isLoginChange: boolean,
 ): Promise<void> {
   memory = held
   if (isLoginChange) {
@@ -226,7 +218,7 @@ async function runRound($: EngineInterface, options: Options, env: EnvFacts): Pr
   if (!options.hasUsageLine || options.usageIntervalSeconds === 0 || env.isCustomEndpoint) {
     memory = null
     forgetLogin()
-    if (!isEmpty(facts)) {
+    if (!isSame(facts, EMPTY_USAGE)) {
       await writeUsage($, EMPTY_USAGE)
     }
     return
@@ -241,10 +233,7 @@ async function runRound($: EngineInterface, options: Options, env: EnvFacts): Pr
     memory = null
     forgetLogin()
     if (credential !== facts.credential) {
-      if (facts.credential === 'bearer') {
-        await dropMeasured($)
-      }
-      await writeUsage($, { ...EMPTY_USAGE, credential })
+      await startOver($, null, { ...EMPTY_USAGE, credential }, facts.credential === 'bearer')
     }
     return
   }
