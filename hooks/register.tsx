@@ -141,12 +141,12 @@ function startAgentRead($: EngineInterface, options: Options): void {
   }
 }
 
-function startTick($: EngineInterface, options: Options): void {
+function startTick($: EngineInterface, options: Options, env: EnvFacts): void {
   try {
     $.clock.every(TICK_MS, () => {
       void tick($)
       void readSessionPlace($, options.gitTimeoutMs).catch(() => undefined)
-      void usageRound($, options).catch(() => undefined)
+      void usageRound($, options, env).catch(() => undefined)
       startAgentRead($, options)
     })
   } catch {
@@ -154,12 +154,14 @@ function startTick($: EngineInterface, options: Options): void {
   }
 }
 
-// The usage round reads the environment's facts, so it starts once they are written.
+// The rounds take the environment that this start read. The state's copy can be an earlier start's, because the
+// write here can fail.
 async function startWork($: EngineInterface, options: Options): Promise<void> {
-  await readEnvironment($).then(facts => writeEnv($, facts)).catch(() => undefined)
-  startTick($, options)
+  const env = await readEnvironment($)
+  await writeEnv($, env).catch(() => undefined)
+  startTick($, options, env)
   void readSessionPlace($, options.gitTimeoutMs).catch(() => undefined)
-  void usageRound($, options).catch(() => undefined)
+  void usageRound($, options, env).catch(() => undefined)
   await fillSession($, async () => (await $.session.info()).transcriptPath)
   await tick($)
 }

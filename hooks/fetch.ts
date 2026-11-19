@@ -1,9 +1,9 @@
 import type { EngineInterface, HttpResponse } from 'claude-code'
 
-import type { Credential, UsageFacts, UsageRecord } from '../types/index.d.ts'
+import type { Credential, EnvFacts, UsageFacts, UsageRecord } from '../types/index.d.ts'
 import { nonEmptyText, object, parseJson } from './json.ts'
 import type { Options } from './options.ts'
-import { readEnv, readUsage, writeUsage } from './state.ts'
+import { readUsage, writeUsage } from './state.ts'
 import {
   EMPTY_USAGE, isDue, nextBackoffMs, parseProfile, parseUsage, readRecord, retryAfterMs, storeKey,
 } from './usage.ts'
@@ -150,22 +150,20 @@ async function askUsage($: EngineInterface, facts: UsageFacts, handle: string, i
   await writeUsage($, { ...facts, usage: final })
 }
 
-async function runRound($: EngineInterface, options: Options): Promise<void> {
+async function runRound($: EngineInterface, options: Options, env: EnvFacts): Promise<void> {
   const facts = await readUsage($)
-  // A record in the store may still be what a second session's schedule lives on, so it stays.
-  if (!options.hasUsageLine || options.usageIntervalSeconds === 0) {
+  // The usage state outlives a reload too, so a round that may not ask empties what an earlier start left there, an
+  // earlier login's email and ids among it. A record in the store may still be what a second session's schedule
+  // lives on, so it stays.
+  if (!options.hasUsageLine || options.usageIntervalSeconds === 0 || env.isCustomEndpoint) {
     if (!isEmpty(facts)) {
       await writeUsage($, EMPTY_USAGE)
     }
     return
   }
   // A round that cannot ask has no use for the handle or for the ids of the config file, so each one is asked for
-  // only once the checks before it have passed.
-  const env = await readEnv($)
-  if (env.isCustomEndpoint) {
-    return
-  }
-  // The handle stays in this round, so it reaches no state, no store and no log.
+  // only once the checks before it have passed. The handle stays in this round, so it reaches no state, no store and
+  // no log.
   const authorization = await $.session.authorize().catch(() => null)
   const credential: Credential = authorization?.kind ?? 'none'
   if (authorization === null || authorization.kind !== 'bearer') {
@@ -186,13 +184,16 @@ async function runRound($: EngineInterface, options: Options): Promise<void> {
   await askUsage($, current, authorization.handle, options.usageIntervalSeconds * 1000)
 }
 
-export async function usageRound($: EngineInterface, options: Options): Promise<void> {
+// The state's copy of the environment outlives a reload of the mod, and it is an earlier start's where this start's
+// write failed. A round that read the endpoint there could send the credential from behind a gateway, so the caller
+// passes the facts that its own start read.
+export async function usageRound($: EngineInterface, options: Options, env: EnvFacts): Promise<void> {
   if (isRunning) {
     return
   }
   isRunning = true
   try {
-    await runRound($, options)
+    await runRound($, options, env)
   } finally {
     isRunning = false
   }

@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import type { UsageFacts, UsageRecord } from '../types/index.d.ts'
+import type { EnvFacts, UsageFacts, UsageRecord } from '../types/index.d.ts'
 import type { FakeHost, HostOptions } from './testing.ts'
 import { bandChips, fakeHost, startSession } from './testing.ts'
 import { storeKey } from './usage.ts'
@@ -39,6 +39,15 @@ const STOCK: HostOptions = {
   files: { [CONFIG]: '{"oauthAccount":{"accountUuid":"a"}}' },
 }
 const GATEWAY: HostOptions = { ...STOCK, env: { ANTHROPIC_BASE_URL: 'https://gw.example', HOME: '/home/u' } }
+
+// What a start on the stock API writes as its environment.
+const STOCK_ENV: EnvFacts = {
+  configPath: CONFIG,
+  hasColor: true,
+  hasTerminalLinks: false,
+  home: '/home/u',
+  isCustomEndpoint: false,
+}
 
 const LINE_ON = { options: { usage_line: true } }
 
@@ -104,13 +113,37 @@ test('no request leaves when the base URL cannot be read', LINE_ON, async ($, on
   expect(host.requests).toEqual([])
 })
 
-test('no request leaves while the state holds no environment', LINE_ON, async ($, on) => {
+test('no request leaves on the environment of an earlier start', LINE_ON, async ($, on) => {
   const host = fakeHost(on, GATEWAY)
-  // The write of the environment does not land, so the state keeps its first value.
+  // The state outlives a reload of the mod. It holds what a start on the stock API wrote, and the write of this
+  // start's environment does not land.
+  on('state.get', (_, e, next) => (e.key === 'env' ? { value: { value: STOCK_ENV, version: 0 } } : next(e)))
   on('state.set', (_, e, next) => (e.key === 'env' ? { value: { isSet: false, version: 0 } } : next(e)))
   await startSession($, host)
 
   expect(host.requests).toEqual([])
+  expect(host.handleAsks).toBe(0)
+})
+
+test('a start behind a gateway empties the usage state of an earlier stock start', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, GATEWAY)
+  // What the state holds: the facts of a stock start before a reload, then each value that the mod writes.
+  let held: UsageFacts = BEFORE_RELOAD
+  on('state.get', (_, e, next) => (e.key === 'usage' ? { value: { value: held, version: 0 } } : next(e)))
+  on('state.set', (_, e, next) => {
+    if (e.key === 'usage') {
+      held = e.value
+    }
+    return next(e)
+  })
+  await startSession($, host)
+
+  expect(held).toEqual({
+    credential: 'none',
+    loginId: null,
+    profile: { backoffMs: null, fetchedAt: null, identity: null, nextAt: null },
+    usage: null,
+  })
 })
 
 test('no request leaves for an API key', LINE_ON, async ($, on) => {

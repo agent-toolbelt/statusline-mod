@@ -19,8 +19,9 @@ export const EMPTY_SESSION: SessionFacts = {
   model: null,
 }
 
-// The facts until the start work has written the real ones. A usage round that runs before that write, or after one
-// that failed, must not take a gateway session for one on the stock API, so the endpoint reads as custom.
+// What the band and the rows read while the state holds no environment: before the start work's write, or after one
+// that failed. A band that draws then must show no fetched chip of a session that may be behind a gateway, so the
+// endpoint reads as custom.
 const UNREAD_ENV: EnvFacts = {
   configPath: null,
   hasColor: true,
