@@ -4,6 +4,7 @@ import type {
 
 import type { EnvFacts, LiveWindow, SessionFacts } from '../types/index.d.ts'
 import { renderBand } from './band.tsx'
+import { refreshPlace } from './collect.ts'
 import type { EnvVars } from './environment.ts'
 import { configPath, hasColor, hasTerminalLinks, homeDir, isCustomEndpoint } from './environment.ts'
 import { readOptions } from './options.ts'
@@ -14,6 +15,7 @@ const FIVE_MINUTES = 300000
 const ONE_HOUR = 3600000
 const TICK_MS = 10000
 const CONVERSATION_CHANGES: ReadonlySet<string> = new Set(['clear', 'fork', 'resume'])
+const FILE_TOOLS: ReadonlySet<string> = new Set(['Bash', 'Edit', 'NotebookEdit', 'Write'])
 
 // Each change of the conversation raises it, so a seed whose read began before the change knows it is stale.
 let conversation = 0
@@ -103,19 +105,36 @@ async function tick($: EngineInterface): Promise<void> {
   await $.clock.now().then(time => writeNow($, time)).catch(() => undefined)
 }
 
-function startTick($: EngineInterface): void {
+async function readRemote($: EngineInterface): Promise<string | null> {
+  const repo = await $.session.repo().catch(() => null)
+
+  return repo?.remote ?? null
+}
+
+async function readPlaceOf($: EngineInterface, gitTimeoutMs: number, cwd: string): Promise<void> {
+  await refreshPlace($, gitTimeoutMs, { cwd, remote: await readRemote($) })
+}
+
+// The start and the timer run outside any agent's hook, so `session.cwd` answers the session's own directory there.
+async function readSessionPlace($: EngineInterface, gitTimeoutMs: number): Promise<void> {
+  await readPlaceOf($, gitTimeoutMs, await $.session.cwd())
+}
+
+function startTick($: EngineInterface, gitTimeoutMs: number): void {
   try {
     $.clock.every(TICK_MS, () => {
       void tick($)
+      void readSessionPlace($, gitTimeoutMs).catch(() => undefined)
     })
   } catch {
     // Without the timer the band still moves with each event that writes a fact.
   }
 }
 
-async function startWork($: EngineInterface): Promise<void> {
+async function startWork($: EngineInterface, gitTimeoutMs: number): Promise<void> {
   await readEnvironment($).then(facts => writeEnv($, facts)).catch(() => undefined)
-  startTick($)
+  startTick($, gitTimeoutMs)
+  void readSessionPlace($, gitTimeoutMs).catch(() => undefined)
   await fillSession($, async () => (await $.session.info()).transcriptPath)
   await tick($)
 }
@@ -156,10 +175,11 @@ async function storeStep(
 
 export const register: Register = (on, userConfig) => {
   const options = readOptions(userConfig)
+  const { gitTimeoutMs } = options
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)
-    void startWork($)
+    void startWork($, gitTimeoutMs)
 
     return result
   })
@@ -194,6 +214,31 @@ export const register: Register = (on, userConfig) => {
     const result = await next(e)
     await readModel($).catch(() => undefined)
 
+    return result
+  })
+
+  // The band shows the main conversation's directory, so an agent's change of directory reads nothing.
+  on('classic.CwdChanged', async ($, e, next) => {
+    const result = await next(e)
+    if (e.agent_id === undefined) {
+      void readPlaceOf($, gitTimeoutMs, e.new_cwd).catch(() => undefined)
+    }
+    return result
+  })
+
+  // Inside an agent's hook `session.cwd` answers the agent's directory, so these reads take the one the state holds.
+  on('turn.complete', async ($, e, next) => {
+    const result = await next(e)
+    void refreshPlace($, gitTimeoutMs, null).catch(() => undefined)
+
+    return result
+  })
+
+  on('tool.call', async ($, e, next) => {
+    const result = await next(e)
+    if (FILE_TOOLS.has(e.tool)) {
+      void refreshPlace($, gitTimeoutMs, null).catch(() => undefined)
+    }
     return result
   })
 

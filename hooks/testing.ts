@@ -1,4 +1,4 @@
-import type { On, RenderPropsOf, SessionUsage, TurnStepResult, TurnUsage } from 'claude-code'
+import type { On, ProcessRunResult, RenderPropsOf, SessionUsage, TurnStepResult, TurnUsage } from 'claude-code'
 import { expect, mock } from 'claude-code/testing'
 import type { Engine, FoundElement, MockClock, Mounted } from 'claude-code/testing'
 
@@ -7,12 +7,27 @@ import { SEPARATOR } from './palette.ts'
 // 2026-11-18T10:03:20.000Z, 200 seconds after a transcript row at 10:00.
 const CLOCK_START = 1794996200000
 
+export type GitCall = 'dirs' | 'stash' | 'status' | 'sync' | 'unmerged'
+
+// A text is the output of a call that exits with 0. A call with no answer rejects, as one does that runs out of
+// time or finds no git to run.
+export type GitAnswers = Partial<Record<GitCall, ProcessRunResult | string>>
+
 export type HostOptions = {
+  // The session's directory. Left out, `session.cwd` has no answer, so the band draws no place line.
+  cwd?: string
+  // The directories that exist, beside each one that holds a path of `files`.
+  dirs?: readonly string[]
+  // The variables of the environment.
+  env?: Readonly<Record<string, string>>
   // The file system, each path with its text.
   files?: Readonly<Record<string, string>>
+  git?: GitAnswers
   model?: string
   // How long a file read waits for the clock, so a test can land a step while a read is under way.
   readDelayMs?: number
+  // The origin remote of `session.repo`. Left out, the session is in no repository that the engine knows.
+  remote?: string
   // null leaves `session.info` without an answer, so the call rejects.
   transcriptPath?: string | null
   // null leaves `session.usage` without an answer, so the call rejects.
@@ -21,10 +36,22 @@ export type HostOptions = {
 
 export type StepAnswer = { durationMs: number; usage: TurnUsage | null }
 
+export type Run = { argv: readonly string[]; cwd: string | null }
+
 export type FakeHost = {
   clock: MockClock
+  // What `session.cwd` answers, read at each call. null leaves the call without an answer.
+  cwd: string | null
+  dirs: Set<string>
+  // What each git call answers, read at each call.
+  git: GitAnswers
   // What `session.model` answers, read at each call.
   model: string
+  // How long a process waits for the clock, read at each call, so a test can raise events while a git read is under
+  // way.
+  runDelayMs: number
+  // Each process the mod ran, oldest first.
+  runs: Run[]
   // The answers of the steps to come, oldest first.
   steps: StepAnswer[]
 }
@@ -40,19 +67,98 @@ function fileBytes(files: Readonly<Record<string, string>>, path: string): Uint8
   return new TextEncoder().encode(text)
 }
 
+// The paths below `dir`, each cut to its first part below it.
+function children(paths: Iterable<string>, dir: string): Set<string> {
+  const prefix = `${dir}/`
+  const below = [...paths].filter(path => path.startsWith(prefix))
+
+  return new Set(below.map(path => path.slice(prefix.length).split('/')[0] ?? ''))
+}
+
+// Each git call by the subcommand and the option that tell it from the others.
+function gitCall(argv: readonly string[]): GitCall | null {
+  const [, command] = argv
+  if (command === 'rev-parse' && argv.includes('--git-dir')) {
+    return 'dirs'
+  }
+  if (command === 'rev-list') {
+    return argv.includes('refs/stash') ? 'stash' : 'sync'
+  }
+  if (command === 'status') {
+    return 'status'
+  }
+  return command === 'ls-files' ? 'unmerged' : null
+}
+
+function ranWith(stdout: string): ProcessRunResult {
+  return { exitCode: 0, isStderrTruncated: false, isStdoutTruncated: false, stderr: '', stdout }
+}
+
 export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
   const clock = mock.clock(on, { now: CLOCK_START })
-  const host: FakeHost = { clock, model: options.model ?? 'claude-fable-5-2', steps: [] }
+  const host: FakeHost = {
+    clock,
+    cwd: options.cwd ?? null,
+    dirs: new Set(options.dirs),
+    git: { ...options.git },
+    model: options.model ?? 'claude-fable-5-2',
+    runDelayMs: 0,
+    runs: [],
+    steps: [],
+  }
   const files = options.files ?? {}
   const readDelayMs = options.readDelayMs ?? 0
-  const { transcriptPath = '', usage = NO_TOKENS } = options
-  mock.env(on, {})
+  const { remote, transcriptPath = '', usage = NO_TOKENS } = options
+  const exists = (path: string) =>
+    files[path] !== undefined || host.dirs.has(path) || children([...Object.keys(files), ...host.dirs], path).size > 0
+  mock.env(on, options.env ?? {})
   mock.store(on)
 
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.measure', (_, e) => ({ changed: [...e.changed] }))
   on('classic.SessionStart', () => ({}))
   on('classic.PostModelSwitch', () => ({}))
+  on('classic.CwdChanged', () => ({}))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  on('tool.call', () => ({ result: null, text: '' }))
+  on('session.cwd', () => {
+    if (host.cwd === null) {
+      throw new Error('no directory')
+    }
+    return { value: host.cwd }
+  })
+  on('session.repo', () => ({
+    value: remote === undefined ? null : { internal: false, name: null, remote, root: host.cwd ?? '/' },
+  }))
+  on('process.run', async (_, e) => {
+    host.runs.push({ argv: e.argv, cwd: e.init?.cwd ?? null })
+    if (host.runDelayMs > 0) {
+      await clock.sleep(host.runDelayMs)
+    }
+    const call = gitCall(e.argv)
+    const answer = call === null ? undefined : host.git[call]
+    if (answer === undefined) {
+      throw new Error(`no answer for ${e.argv.join(' ')}`)
+    }
+    return { value: typeof answer === 'string' ? ranWith(answer) : answer }
+  })
+  on('fs.exists', (_, e) => ({ value: exists(e.path) }))
+  on('fs.list', (_, e) => {
+    if (!exists(e.path)) {
+      throw new Error(`no directory ${e.path}`)
+    }
+    const names = children([...Object.keys(files), ...host.dirs], e.path)
+
+    return {
+      value: [...names].map(name => ({
+        isLink: false,
+        kind: files[`${e.path}/${name}`] === undefined ? 'dir' as const : 'file' as const,
+        mtimeMs: 0,
+        name,
+        size: 0,
+      })),
+    }
+  })
   on('turn.step', async function* (_, e) {
     const answer = host.steps.shift() ?? { durationMs: 0, usage: null }
     if (answer.durationMs > 0) {
@@ -164,10 +270,19 @@ export async function drawBand($: Engine, props: Partial<RenderPropsOf['AbovePro
 }
 
 // The chips of each line, read from the line's row, which is the one Text with `maxLines`.
-export async function bandChips($: Engine, props: Partial<RenderPropsOf['AbovePrompt']> = {}): Promise<string[]> {
+export async function bandRows($: Engine, props: Partial<RenderPropsOf['AbovePrompt']> = {}): Promise<string[][]> {
   const drawn = await drawBand($, props)
 
-  return drawn.filter(element => element.props['maxLines'] === 1).flatMap(row => row.text.split(SEPARATOR.text))
+  return drawn.filter(element => element.props['maxLines'] === 1).map(row => row.text.split(SEPARATOR.text))
+}
+
+export async function bandChips($: Engine, props: Partial<RenderPropsOf['AbovePrompt']> = {}): Promise<string[]> {
+  return (await bandRows($, props)).flat()
+}
+
+// Each read of the place starts with one call for the git directories.
+export function gitReads(host: FakeHost): number {
+  return host.runs.filter(run => gitCall(run.argv) === 'dirs').length
 }
 
 // A span of the band found by its exact text, so the row that holds it is passed over.

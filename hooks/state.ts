@@ -61,3 +61,7 @@ export async function writeEnv($: EngineInterface, facts: EnvFacts): Promise<voi
 export async function writeNow($: EngineInterface, time: number): Promise<void> {
   await update($, now, () => time)
 }
+
+export async function writePlace($: EngineInterface, facts: PlaceFacts | null): Promise<void> {
+  await update($, place, () => facts)
+}

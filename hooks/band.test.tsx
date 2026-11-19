@@ -1,10 +1,30 @@
 import { expect, test } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
 
+import type { HostOptions } from './testing.ts'
 import {
   bandChips, drawBand, fakeHost, mountBand, runStep, spanColor, startSession, stepUsage,
 } from './testing.ts'
 
 const TRANSCRIPT = '/projects/app/session.jsonl'
+
+// A clean checkout of `feat/x` with its origin on GitHub.
+const CHECKOUT: HostOptions = {
+  cwd: '/w/app',
+  dirs: ['/w/app'],
+  git: { dirs: '.git\n.git\n', stash: '0\n', status: '# branch.head feat/x\n', sync: '0\t0\n' },
+  remote: 'git@github.com:acme/app.git',
+}
+
+// The links of the band on one surface, and the texts of each Text in it.
+async function branchLinks($: Engine, surface: 'desktop' | 'terminal'): Promise<{ hrefs: unknown[]; texts: string[] }> {
+  const ui = await mountBand($, surface)
+  const links = await ui.findAll({ type: 'Link' })
+  const texts = (await ui.findAll({ type: 'Text' })).map(element => element.text)
+  await ui.unmount()
+
+  return { hrefs: [...new Set(links.map(link => link.props['href']))], texts }
+}
 
 // The clock starts 200 seconds after this row.
 const LAST_ROW = '{"type":"assistant","timestamp":"2026-11-18T10:00:00.000Z","isSidechain":false,' +
@@ -245,6 +265,39 @@ test('a band with no chip is the engine\'s node', { options: { hidden_chips: 'mo
     await ui.unmount()
     expect(drawn).toEqual([{ text: 'engine', type: 'Text' }])
   }
+})
+
+test('a control character in a branch name never reaches the tree', async ($, on) => {
+  const host = fakeHost(on, { cwd: '/w/app', files: { '/w/app/.git/HEAD': 'ref: refs/heads/a\u{1b}[31mb\n' } })
+  await startSession($, host)
+
+  expect(await bandChips($)).toContain('⎇ app/a[31mb')
+})
+
+test('the branch is a link where the surface draws one', async ($, on) => {
+  const host = fakeHost(on, CHECKOUT)
+  await startSession($, host)
+
+  expect((await branchLinks($, 'desktop')).hrefs).toEqual(['https://github.com/acme/app'])
+  const terminal = await branchLinks($, 'terminal')
+  expect(terminal.hrefs).toEqual([])
+  expect(terminal.texts).toContain('⎇ app')
+})
+
+test('a terminal with hyperlinks draws the branch as a link', async ($, on) => {
+  const host = fakeHost(on, { ...CHECKOUT, env: { TERM_PROGRAM: 'iTerm.app' } })
+  await startSession($, host)
+
+  expect((await branchLinks($, 'terminal')).hrefs).toEqual(['https://github.com/acme/app'])
+})
+
+test('the branch is no link with the option off', { options: { links: false } }, async ($, on) => {
+  const host = fakeHost(on, CHECKOUT)
+  await startSession($, host)
+  const desktop = await branchLinks($, 'desktop')
+
+  expect(desktop.hrefs).toEqual([])
+  expect(desktop.texts).toContain('⎇ app')
 })
 
 test('a band of ten cells still answers its rows', async ($, on) => {
