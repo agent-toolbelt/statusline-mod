@@ -207,6 +207,17 @@ test('a seed of the earlier conversation does not land after /clear', async ($, 
   expect(await bandChips($)).toEqual(['Fable 5.2'])
 })
 
+test('a seed of the start does not land after a /clear during the start\'s reads', async ($, on) => {
+  // The start reads the windows for one second and its transcript after that, so the clear comes before the seed's
+  // own read begins.
+  const host = fakeHost(on, { files: { [TRANSCRIPT]: LAST_ROW }, transcriptPath: TRANSCRIPT, usageDelayMs: 1000 })
+  await startSession($, host)
+  await $.classic.SessionStart({ source: 'clear' })
+  await host.clock.advance(1000)
+
+  expect(await bandChips($)).toEqual(['Fable 5.2'])
+})
+
 test('an agent\'s session event leaves the facts alone', async ($, on) => {
   const host = fakeHost(on)
   await startSession($, host)

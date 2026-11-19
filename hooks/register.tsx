@@ -21,7 +21,7 @@ const TICK_MS = 10000
 const CONVERSATION_CHANGES: ReadonlySet<string> = new Set(['clear', 'fork', 'resume'])
 const FILE_TOOLS: ReadonlySet<string> = new Set(['Bash', 'Edit', 'NotebookEdit', 'Write'])
 
-// Each change of the conversation raises it, so a seed whose read began before the change knows it is stale.
+// Each change of the conversation raises it, so a seed that was ordered before the change knows it is stale.
 let conversation = 0
 
 function unset(value: Promise<string | undefined>): Promise<string | undefined> {
@@ -96,23 +96,28 @@ async function readUsage($: EngineInterface): Promise<void> {
 }
 
 // A transcript is never newer than a step this process saw, so a seed lands only where no step has landed yet, and
-// only in the conversation that its read began in.
-async function seedSession($: EngineInterface, transcriptPath: () => Promise<string>): Promise<void> {
-  const readIn = conversation
+// only in the conversation that ordered its fill.
+async function seedSession(
+  $: EngineInterface, transcriptPath: () => Promise<string>, orderedIn: number,
+): Promise<void> {
   const seed = await readSeed($, await transcriptPath())
   if (seed !== null) {
     await updateSession($, facts => {
-      const isFresh = facts.lastStepAt === null && conversation === readIn
+      const isFresh = facts.lastStepAt === null && conversation === orderedIn
 
       return isFresh ? { ...facts, ...seed } : facts
     })
   }
 }
 
-async function fillSession($: EngineInterface, transcriptPath: () => Promise<string>): Promise<void> {
+// The caller reads `orderedIn` before its first wait. Read here, after the two engine reads, the number would
+// already be that of a conversation that began during them.
+async function fillSession(
+  $: EngineInterface, transcriptPath: () => Promise<string>, orderedIn: number,
+): Promise<void> {
   await readModel($).catch(() => undefined)
   await readUsage($).catch(() => undefined)
-  await seedSession($, transcriptPath).catch(() => undefined)
+  await seedSession($, transcriptPath, orderedIn).catch(() => undefined)
 }
 
 async function tick($: EngineInterface): Promise<void> {
@@ -161,12 +166,13 @@ function startTick($: EngineInterface, options: Options, env: EnvFacts): void {
 // The rounds take the environment that this start read. The state's copy can be an earlier start's, because the
 // write here can fail.
 async function startWork($: EngineInterface, options: Options): Promise<void> {
+  const orderedIn = conversation
   const env = await readEnvironment($)
   await writeEnv($, env).catch(() => undefined)
   startTick($, options, env)
   void readSessionPlace($, options.gitTimeoutMs).catch(() => undefined)
   void usageRound($, options, env).catch(() => undefined)
-  await fillSession($, async () => (await $.session.info()).transcriptPath)
+  await fillSession($, async () => (await $.session.info()).transcriptPath, orderedIn)
   await tick($)
 }
 
@@ -174,8 +180,9 @@ async function startWork($: EngineInterface, options: Options): Promise<void> {
 // neither this event nor the start waits for it.
 async function changeConversation($: EngineInterface, transcriptPath: string): Promise<void> {
   conversation += 1
+  const orderedIn = conversation
   await updateSession($, () => EMPTY_SESSION).catch(() => undefined)
-  void fillSession($, async () => transcriptPath)
+  void fillSession($, async () => transcriptPath, orderedIn)
 }
 
 // A step that wrote no cache runs on the lifetime of the write before it.

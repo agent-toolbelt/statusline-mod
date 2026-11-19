@@ -54,6 +54,8 @@ export type HostOptions = {
   unreadableEnv?: readonly string[]
   // null leaves `session.usage` without an answer, so the call rejects.
   usage?: SessionUsage | null
+  // How long `session.usage` waits for the clock, so a test can raise an event while the start's reads are under way.
+  usageDelayMs?: number
 }
 
 export type StepAnswer = { durationMs: number; usage: TurnUsage | null }
@@ -170,7 +172,7 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
   }
   const { files } = host
   const readDelayMs = options.readDelayMs ?? 0
-  const { remote, transcriptPath = '', usage = NO_TOKENS } = options
+  const { remote, transcriptPath = '', usage = NO_TOKENS, usageDelayMs = 0 } = options
   const exists = (path: string) =>
     files[path] !== undefined || host.dirs.has(path) || children([...Object.keys(files), ...host.dirs], path).size > 0
   const env = options.env ?? {}
@@ -283,7 +285,12 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
   })
   on('session.model', () => ({ value: host.model }))
   if (usage !== null) {
-    on('session.usage', () => ({ value: usage }))
+    on('session.usage', async () => {
+      if (usageDelayMs > 0) {
+        await clock.sleep(usageDelayMs)
+      }
+      return { value: usage }
+    })
   }
   if (transcriptPath !== null) {
     on('session.info', () => ({ value: { transcriptPath } }))
