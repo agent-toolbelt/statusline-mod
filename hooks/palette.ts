@@ -17,15 +17,18 @@ export type Chip = { name: string; spans: readonly Span[] }
 const LINK_LIMIT = 2048
 
 // A control character in a text child makes the engine refuse the band's whole tree, and in an agent row's body it
-// reaches the terminal as an escape. A mark that sets the direction of a text runs on over the chips after it once a
-// cut takes its closing mark, and a line or paragraph separator makes a row taller. The marks are named one by one,
-// because the format category as a whole holds the joiner of a joined emoji too.
+// reaches the terminal as an escape. A mark that sets the direction of a text reorders the text beside it, and an
+// opening one runs on over the chips after it once a cut takes its closing mark. The Unicode property Bidi_Control
+// holds the twelve such marks and no other code point, where the format category as a whole holds the joiner of a
+// joined emoji too. A line or paragraph separator makes a row taller.
 export function sanitize(text: string): string {
-  return text.replace(/[\p{Cc}\u{2028}\u{2029}\u{202a}-\u{202e}\u{2066}-\u{2069}]/gu, '')
+  return text.replace(/[\p{Cc}\p{Bidi_Control}\u{2028}\u{2029}]/gu, '')
 }
 
+// Where the terminal draws no link, the engine writes the address out as text, so a direction mark in it would
+// reorder the text beside it as one in a span does.
 function safeHref(href: string): string | null {
-  if (!href.startsWith('https://') || /[\p{Cc}\s]/u.test(href)) {
+  if (!href.startsWith('https://') || /[\p{Bidi_Control}\p{Cc}\s]/u.test(href)) {
     return null
   }
   try {

@@ -12,7 +12,10 @@ test('the fill color changes at 60 and at 85', () => {
 test('a span holds no control character and no unsafe link', () => {
   expect(span('a\u{1b}[2J\nb\u{9b}c').text).toBe('a[2Jbc')
   expect(span('a\u{202e}b').text).toBe('ab')
+  expect(span('a\u{200f}b').text).toBe('ab')
+  expect(span('a\u{200d}b').text).toBe('a\u{200d}b')
   expect(span('x', 'blue', false, 'https://e.com/a\u{7}b').href).toBeNull()
+  expect(span('x', 'blue', false, 'https://e.com/a\u{200f}b').href).toBeNull()
   expect(span('x', 'blue', false, 'https://e.com/a b').href).toBeNull()
   expect(span('x', 'blue', false, 'javascript:x').href).toBeNull()
   expect(span('x', 'blue', false, 'https://e.com/a').href).toBe('https://e.com/a')
