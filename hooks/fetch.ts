@@ -133,9 +133,11 @@ async function askUsage($: EngineInterface, facts: UsageFacts, handle: string, i
   }
   await (address === null ? writeUsage($, { ...facts, usage: claim }) : $.store.set(address, claim))
   const answer = await sendUsage($, handle)
-  // A second session that fetched while this answer was on its way holds the newer numbers.
+  // A second session that fetched while this answer was on its way holds the newer numbers. The claim carries the time
+  // of the last fetch, which is ahead of the clock once the clock is set back, and it is no second session's fetch.
   const latest = address === null ? null : readRecord(await $.store.get(address))
-  const isNewer = latest !== null && latest.fetchedAt !== null && latest.fetchedAt > now
+  const isNewer = latest !== null && latest.fetchedAt !== null && latest.fetchedAt > now &&
+    latest.fetchedAt !== claim.fetchedAt
   const final = isNewer ? latest : settled(record, answer, now, intervalMs)
   if (address !== null && !isNewer) {
     await $.store.set(address, final)

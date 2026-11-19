@@ -209,6 +209,17 @@ test('a newer stored answer wins over this session\'s late one', LINE_ON, async 
   expect(host.store.get(storeKey('a'))).toEqual(stored(40, 1794996201000))
 })
 
+test('a clock that went back does not discard this session\'s answers', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  // Fetched three hours ahead of the clock, before the clock was set back.
+  host.store.set(storeKey('a'), stored(80, 1795007000000))
+  await startSession($, host)
+
+  expect(sent(host, USAGE)).toBe(1)
+  expect(await bandText($)).toContain('5h:23%')
+  expect(host.store.get(storeKey('a'))).toMatchObject({ body: { session: { percent: 23 } } })
+})
+
 test('an API key session shows no fetched chip', LINE_ON, async ($, on) => {
   const host = fakeHost(on, STOCK)
   await startSession($, host)
