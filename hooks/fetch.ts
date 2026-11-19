@@ -134,11 +134,11 @@ function settled(
   }
 }
 
-// The sessions of one account share the record in the store. Before its request a session writes a claim there, a
-// next try one minute ahead, and a second session that reads the claim sends no request of its own. The store has no
-// write that tests the value first, so two sessions that find the record due at the same moment can both ask. A
-// session with no key cannot tell whose numbers it holds, so it keeps them in its own state. So does a round that
-// could not read the config file: it would not see a login change, and a second account's numbers would land under
+// The sessions of one account in one organization share the record in the store. Before its request a session writes a
+// claim there, a next try one minute ahead, and a second session that reads the claim sends no request of its own. The
+// store has no write that tests the value first, so two sessions that find the record due at the same moment can both
+// ask. A session with no key cannot tell whose numbers it holds, so it keeps them in its own state. So does a round
+// that could not read the config file: it would not see a login change, and a second account's numbers would land under
 // the first account's key.
 async function askUsage(
   $: EngineInterface, facts: UsageFacts, handle: string, intervalMs: number, isLoginRead: boolean,
