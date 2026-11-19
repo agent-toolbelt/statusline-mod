@@ -1,7 +1,9 @@
 import type { EngineInterface, HttpResponse } from 'claude-code'
 
 import type { Credential, EnvFacts, UsageFacts, UsageRecord } from '../types/index.d.ts'
-import { nonEmptyText, object, parseJson } from './json.ts'
+import { parseJson } from './json.ts'
+import type { LoginRead } from './login.ts'
+import { forgetLogin, readLoginId } from './login.ts'
 import type { Options } from './options.ts'
 import { readUsage, updateSession, writeUsage } from './state.ts'
 import {
@@ -14,8 +16,6 @@ const ANSWER_LIMIT_MS = 30000
 
 // Two rounds at once would ask the profile route twice and write the state out of order.
 let isRunning = false
-
-type LoginRead = { id: string | null; isRead: boolean }
 
 // The login that the usage state belongs to: the email and the key of the last profile answer, and the last read of
 // the config file. Each installed mod reads the state with one call, so these stay in this module's memory. The
@@ -42,23 +42,6 @@ function isEmpty(facts: UsageFacts): boolean {
   return facts.credential === 'none' && facts.generation === 0 && facts.usage === null &&
     profile.backoffMs === null && profile.fetchedAt === null && profile.nextAt === null && profile.plan === null &&
     profile.tier === null
-}
-
-// The file holds much more of the person's data, an API key among it, and only the two ids may leave here, as a sign
-// of a login switch. A login to a second organization of the same account changes the organization id alone. A read
-// that failed gives no id either, but it says nothing of the login, so the round can tell it from a file that names
-// no account.
-async function readLoginId($: EngineInterface, configPath: string | null): Promise<LoginRead> {
-  const text = configPath === null ? null : await $.fs.read(configPath).catch(() => null)
-  if (text === null) {
-    return { id: null, isRead: false }
-  }
-  const login = object(parseJson(text))?.['oauthAccount']
-  const accountId = nonEmptyText(object(login)?.['accountUuid'])
-  const organizationId = nonEmptyText(object(login)?.['organizationUuid'])
-  const id = accountId === null || organizationId === null ? accountId : `${accountId}/${organizationId}`
-
-  return { id, isRead: true }
 }
 
 // Built apart from the request, so the timer's closure holds no handle.
@@ -226,6 +209,7 @@ async function runRound($: EngineInterface, options: Options, env: EnvFacts): Pr
   // nothing has no login to remember either.
   if (!options.hasUsageLine || options.usageIntervalSeconds === 0 || env.isCustomEndpoint) {
     memory = null
+    forgetLogin()
     if (!isEmpty(facts)) {
       await writeUsage($, EMPTY_USAGE)
     }
@@ -239,6 +223,7 @@ async function runRound($: EngineInterface, options: Options, env: EnvFacts): Pr
   if (authorization === null || authorization.kind !== 'bearer') {
     // The email, the measured windows, the numbers and the plan of an earlier subscription login must not outlast it.
     memory = null
+    forgetLogin()
     if (credential !== facts.credential) {
       if (facts.credential === 'bearer') {
         await dropMeasured($)
@@ -248,6 +233,11 @@ async function runRound($: EngineInterface, options: Options, env: EnvFacts): Pr
     return
   }
   const login = await readLoginId($, env.configPath)
+  // An id of an earlier read could store the new login's figures under the earlier login's key, so the round ends
+  // here and the next one reads the file again.
+  if (login === null) {
+    return
+  }
   const intervalMs = options.usageIntervalSeconds * 1000
   const described = memoryOf(facts)
   let current = facts

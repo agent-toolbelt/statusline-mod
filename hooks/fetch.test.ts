@@ -482,6 +482,107 @@ test('a config file with no account that is gone counts as a login change', LINE
   expect(sent(host, PROFILE)).toBe(2)
 })
 
+test('a config file that did not change is read one time', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  await host.clock.advance(20000)
+
+  expect(host.reads.filter(path => path === CONFIG)).toEqual([CONFIG])
+})
+
+test('a config file of a new size and the same change time is read again', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"bb"}}'
+  host.answers[PROFILE] = ACCOUNT_B
+  await host.clock.advance(10000)
+
+  expect(sent(host, PROFILE)).toBe(2)
+})
+
+test('a second rewrite inside the same tick of the file clock is read', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  await host.clock.advance(9000)
+  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b"}}')
+  host.answers[PROFILE] = ACCOUNT_B
+  // This round reads the file one second after its change time.
+  await host.clock.advance(1000)
+  expect(sent(host, PROFILE)).toBe(2)
+
+  // A third login in a text of the same size, with the change time of the second.
+  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"c"}}'
+  await host.clock.advance(10000)
+  expect(sent(host, PROFILE)).toBe(3)
+})
+
+// A config file of five megabytes that names its account at the end, in the second part of a read.
+function largeConfig(accountId: string): string {
+  return `{"pad":"${'x'.repeat(5242880)}","oauthAccount":{"accountUuid":"${accountId}"}}`
+}
+
+test('a login switch in a config file of five megabytes is seen', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, files: { [CONFIG]: largeConfig('a') } })
+  await startSession($, host)
+  // A session that read its config file shares its record.
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: { session: { percent: 23 } } })
+
+  rewrite(host, CONFIG, largeConfig('b'))
+  host.answers[PROFILE] = ACCOUNT_B
+  await host.clock.advance(10000)
+  expect(sent(host, PROFILE)).toBe(2)
+})
+
+test('a config file above 32 MiB is not read', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, files: { [CONFIG]: 'x'.repeat(33554433) } })
+  await startSession($, host)
+
+  expect(host.reads).not.toContain(CONFIG)
+  expect([...host.store.keys()]).toEqual([])
+})
+
+test('a round whose config file changed during the read asks no route', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, files: { [CONFIG]: largeConfig('a') } })
+  await startSession($, host)
+  await host.clock.advance(50000)
+  rewrite(host, CONFIG, largeConfig('b'))
+  host.answers[PROFILE] = ACCOUNT_B
+  // The file changes one more time after the first part that the next round reads of it.
+  let isArmed = true
+  host.afterRead = path => {
+    if (isArmed && path === CONFIG) {
+      isArmed = false
+      rewrite(host, CONFIG, largeConfig('b'))
+    }
+  }
+  // The usage route is due in this round, one interval after the first fetch.
+  await host.clock.advance(10000)
+  expect(host.requests.length).toBe(2)
+
+  await host.clock.advance(10000)
+  expect(sent(host, PROFILE)).toBe(2)
+  // The record of the earlier login still holds its first fetch, and the new login has a record of its own.
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ fetchedAt: 1794996200000 })
+  expect(host.store.get(storeKey('b/o-b'))).toMatchObject({ body: { session: { percent: 23 } } })
+})
+
+test('a config file that names no account stays read', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, files: { [CONFIG]: '{}' } })
+  await startSession($, host)
+  await host.clock.advance(60000)
+
+  // The second fetch, one interval after the first, lands in the shared record.
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ fetchedAt: 1794996260000 })
+})
+
+test('a config file that is no JSON counts as not read', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, files: { [CONFIG]: '{"oauthAccount":' } })
+  await startSession($, host)
+
+  expect(await bandText($)).toContain('5h:23%')
+  expect([...host.store.keys()]).toEqual([])
+})
+
 test('a session with no identity keeps its numbers to itself', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: { status: 500, text: '' }, [USAGE]: USED_23 } })
   await startSession($, host)
