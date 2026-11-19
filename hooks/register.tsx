@@ -14,7 +14,7 @@ import { cacheLifetime } from './lines.ts'
 import type { Options } from './options.ts'
 import { readOptions } from './options.ts'
 import { renderAgentRow } from './row.ts'
-import { EMPTY_SESSION, updateSession, writeEnv, writeNow } from './state.ts'
+import { EMPTY_SESSION, UNREAD_ENV, updateSession, writeEnv, writeNow } from './state.ts'
 import { readSeed } from './transcript.ts'
 
 const TICK_MS = 10000
@@ -167,7 +167,9 @@ function startTick($: EngineInterface, options: Options, env: EnvFacts): void {
 // write here can fail.
 async function startWork($: EngineInterface, options: Options): Promise<void> {
   const orderedIn = conversation
-  const env = await readEnvironment($)
+  // A session whose environment cannot be read may be behind a gateway. The unread facts name a custom endpoint, so
+  // the rounds ask nothing, and the timer, the place read and the fill still start.
+  const env = await readEnvironment($).catch(() => UNREAD_ENV)
   await writeEnv($, env).catch(() => undefined)
   startTick($, options, env)
   void readSessionPlace($, options.gitTimeoutMs).catch(() => undefined)

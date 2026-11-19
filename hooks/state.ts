@@ -22,7 +22,7 @@ export const EMPTY_SESSION: SessionFacts = {
 // What the band and the rows read while the state holds no environment: before the start work's write, or after one
 // that failed. A band that draws then must show no fetched chip of a session that may be behind a gateway, so the
 // endpoint reads as custom.
-const UNREAD_ENV: EnvFacts = {
+export const UNREAD_ENV: EnvFacts = {
   configPath: null,
   hasColor: true,
   hasTerminalLinks: false,
