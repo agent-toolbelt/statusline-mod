@@ -2,12 +2,13 @@ import type {
   EngineInterface, Register, SessionContextUsage, SessionRateLimit, TurnStepInput, TurnUsage,
 } from 'claude-code'
 
-import type { EnvFacts, LiveWindow, SessionFacts } from '../types/index.d.ts'
+import type { EnvFacts, LiveWindow, RemoteLink, SessionFacts } from '../types/index.d.ts'
 import { renderBand } from './band.tsx'
 import { refreshAgents, refreshPlace } from './collect.ts'
 import type { EnvVars } from './environment.ts'
 import { configPath, hasColor, hasTerminalLinks, homeDir, isCustomEndpoint } from './environment.ts'
 import { usageRound } from './fetch.ts'
+import { parseRemote } from './git.ts'
 import { time } from './json.ts'
 import { cacheLifetime } from './lines.ts'
 import type { Options } from './options.ts'
@@ -118,20 +119,23 @@ async function tick($: EngineInterface): Promise<void> {
   await $.clock.now().then(time => writeNow($, time)).catch(() => undefined)
 }
 
-async function readRemote($: EngineInterface): Promise<string | null> {
+// The origin's address can carry a user and a token, and each installed mod reads the state. The address ends here,
+// and the link parsed from it is what the reads and the state carry.
+async function readRemote($: EngineInterface): Promise<RemoteLink | null> {
   const repo = await $.session.repo().catch(() => null)
+  const remote = repo?.remote ?? null
 
-  return repo?.remote ?? null
+  return remote === null ? null : parseRemote(remote)
 }
 
 async function readPlaceOf($: EngineInterface, gitTimeoutMs: number, cwd: string): Promise<void> {
-  await refreshPlace($, gitTimeoutMs, { cwd, remote: await readRemote($) })
+  await refreshPlace($, gitTimeoutMs, { cwd, link: await readRemote($) })
 }
 
 // The start and the timer run outside any agent's hook, so `session.cwd` answers the session's own directory there.
 async function readSessionPlace($: EngineInterface, gitTimeoutMs: number): Promise<void> {
-  const [cwd, remote] = await Promise.all([$.session.cwd(), readRemote($)])
-  await refreshPlace($, gitTimeoutMs, { cwd, remote })
+  const [cwd, link] = await Promise.all([$.session.cwd(), readRemote($)])
+  await refreshPlace($, gitTimeoutMs, { cwd, link })
 }
 
 // With the rows off no row shows an agent's place, so no directory is read for one.

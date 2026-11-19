@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
+import type { PlaceFacts } from '../types/index.d.ts'
 import type { GitAnswers } from './testing.ts'
 import { bandRows, fakeHost, gitReads, spanColor, startSession } from './testing.ts'
 
@@ -49,6 +50,29 @@ test('a status that the engine cut counts as no status', async ($, on) => {
   await startSession($, host)
 
   expect(await placeLine($)).toEqual(['⎇ app/feat/x'])
+})
+
+test('the state holds the origin\'s link and no part of its address', async ($, on) => {
+  const host = fakeHost(on, {
+    cwd: '/w/app',
+    dirs: ['/w/app'],
+    git: CLEAN,
+    remote: 'https://user:tok@github.com/acme/app.git',
+  })
+  // Each place that the mod writes to the state, oldest first.
+  const places: (PlaceFacts | null)[] = []
+  on('state.set', (_, e, next) => {
+    if (e.key === 'place') {
+      places.push(e.value)
+    }
+    return next(e)
+  })
+  await startSession($, host)
+  const place = places.at(-1)
+
+  expect(JSON.stringify(place)).not.toContain('user')
+  expect(JSON.stringify(place)).not.toContain('tok')
+  expect(place?.link).toEqual({ name: 'app', webUrl: 'https://github.com/acme/app' })
 })
 
 test('a removed directory keeps its name and branch and loses its counts', async ($, on) => {

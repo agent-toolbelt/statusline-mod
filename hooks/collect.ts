@@ -1,16 +1,15 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { AgentPlace, GitFacts, PlaceFacts } from '../types/index.d.ts'
+import type { AgentPlace, GitFacts, PlaceFacts, RemoteLink } from '../types/index.d.ts'
 import { agentLevels } from './agent.ts'
 import type { GitDirs } from './git.ts'
 import {
   commonDirName, detectState, isDefaultBranch, isSubmoduleDir, parseCommonDir, parseDirs, parseGitFile, parseHead,
-  parseRemote, parseRemoteHead, parseStash, parseStatus, parseSync, parseUnmerged, remoteNames, resolvePath,
-  topLevelName,
+  parseRemoteHead, parseStash, parseStatus, parseSync, parseUnmerged, remoteNames, resolvePath, topLevelName,
 } from './git.ts'
 import { readPlace, writeAgents, writePlace } from './state.ts'
 
-type Fresh = { cwd: string; remote: string | null }
+type Fresh = { cwd: string; link: RemoteLink | null }
 type Request = { fresh: Fresh | null }
 type Lane<T> = { isReading: boolean; pending: T | null }
 
@@ -120,7 +119,7 @@ async function localName(
 type Outputs = { stash: string | null; status: string | null; sync: string | null }
 
 async function readGit(
-  $: EngineInterface, cwd: string, timeoutMs: number, dirs: GitDirs, outputs: Outputs, remote: string | null,
+  $: EngineInterface, cwd: string, timeoutMs: number, dirs: GitDirs, outputs: Outputs, link: RemoteLink | null,
 ): Promise<GitFacts> {
   const status = outputs.status === null ? null : parseStatus(outputs.status)
   const branch = status === null
@@ -128,7 +127,6 @@ async function readGit(
     : status.branch
   const hasUnmerged = status === null ? await hasUnmergedIndex($, cwd, timeoutMs) : status.hasUnmerged
   const [trunks, markers] = await Promise.all([remoteTrunks($, dirs.commonDir), entryNames($, dirs.gitDir)])
-  const linked = remote === null ? null : parseRemote(remote)
   const sync = outputs.sync === null ? null : parseSync(outputs.sync)
 
   return {
@@ -141,10 +139,10 @@ async function readGit(
     filesRemoved: status?.removed ?? 0,
     isLinkedWorktree: dirs.gitDir !== dirs.commonDir,
     isOnDefaultBranch: branch !== null && isDefaultBranch(branch, trunks),
-    repoName: linked?.name ?? await localName($, cwd, timeoutMs, dirs.commonDir),
+    repoName: link?.name ?? await localName($, cwd, timeoutMs, dirs.commonDir),
     stash: outputs.stash === null ? 0 : parseStash(outputs.stash),
     state: detectState(hasUnmerged, markers),
-    webUrl: linked?.webUrl ?? null,
+    webUrl: link?.webUrl ?? null,
   }
 }
 
@@ -171,12 +169,12 @@ function keptIdentity(cwd: string, earlier: PlaceFacts | null): GitFacts | null 
 }
 
 async function collectPlace(
-  $: EngineInterface, cwd: string, timeoutMs: number, earlier: PlaceFacts | null, remote: string | null,
+  $: EngineInterface, cwd: string, timeoutMs: number, earlier: PlaceFacts | null, link: RemoteLink | null,
 ): Promise<PlaceFacts> {
   // A check that fails says nothing of the directory, so it reads as present.
   const isGone = await $.fs.exists(cwd).then(exists => !exists, () => false)
   if (isGone) {
-    return { cwd, git: keptIdentity(cwd, earlier), isMissing: true, remote }
+    return { cwd, git: keptIdentity(cwd, earlier), isMissing: true, link }
   }
   const [dirsOutput, sync, stash, status] = await Promise.all([
     runGit($, cwd, timeoutMs, DIRS_ARGS),
@@ -185,9 +183,9 @@ async function collectPlace(
     runGit($, cwd, timeoutMs, STATUS_ARGS),
   ])
   const dirs = (dirsOutput === null ? null : parseDirs(cwd, dirsOutput)) ?? await discoverDirs($, resolvePath(cwd, '.'))
-  const git = dirs === null ? null : await readGit($, cwd, timeoutMs, dirs, { stash, status, sync }, remote)
+  const git = dirs === null ? null : await readGit($, cwd, timeoutMs, dirs, { stash, status, sync }, link)
 
-  return { cwd, git, isMissing: false, remote }
+  return { cwd, git, isMissing: false, link }
 }
 
 async function collectLocation($: EngineInterface, cwd: string, timeoutMs: number): Promise<AgentPlace | null> {
@@ -224,7 +222,7 @@ async function readOnce($: EngineInterface, timeoutMs: number, fresh: Fresh | nu
   const earlier = await readPlace($)
   const target = fresh ?? earlier
   if (target !== null) {
-    await writePlace($, await collectPlace($, target.cwd, timeoutMs, earlier, target.remote))
+    await writePlace($, await collectPlace($, target.cwd, timeoutMs, earlier, target.link))
   }
 }
 

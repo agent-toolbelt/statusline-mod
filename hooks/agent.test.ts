@@ -68,7 +68,7 @@ const SESSION: PlaceFacts = {
   cwd: '/w/app',
   git: gitFacts({ branch: 'feat/x', commonDir: '/w/app/.git', repoName: 'app' }),
   isMissing: false,
-  remote: null,
+  link: null,
 }
 
 function place(known: Partial<AgentPlace>): AgentPlace {

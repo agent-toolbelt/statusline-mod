@@ -1,4 +1,4 @@
-import type { GitState } from '../types/index.d.ts'
+import type { GitState, RemoteLink } from '../types/index.d.ts'
 
 type Status = { added: number; branch: string | null; changed: number; hasUnmerged: boolean; removed: number }
 
@@ -72,7 +72,7 @@ function hostAndPath(address: string): { host: string; path: string } | null {
 
 // The web address takes the host and the path alone, so a user, a token or a port of the remote never reaches a
 // span or a link.
-export function parseRemote(remote: string): { name: string; webUrl: string } | null {
+export function parseRemote(remote: string): RemoteLink | null {
   const parts = hostAndPath(remote.trim())
   if (parts === null || parts.host === '') {
     return null

@@ -31,7 +31,7 @@ function gitFacts(known: Partial<GitFacts>): GitFacts {
   }
 }
 
-const OUTSIDE: PlaceFacts = { cwd: '/home/u/projects/app', git: null, isMissing: false, remote: null }
+const OUTSIDE: PlaceFacts = { cwd: '/home/u/projects/app', git: null, isMissing: false, link: null }
 
 function usageView(known: Partial<UsageView>): UsageView {
   return { email: null, fable: null, plan: null, session: null, spend: null, week: null, ...known }

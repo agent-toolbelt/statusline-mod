@@ -58,7 +58,7 @@ const place = {
     webUrl: null,
   },
   isMissing: false,
-  remote: null,
+  link: null,
 }
 
 const identity = { email: 'user@example.com', key: 'sample', plan: 'max', tier: 'default_claude_max_20x' }
