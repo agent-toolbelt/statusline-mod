@@ -158,6 +158,11 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
     host.store.set(e.key, JSON.parse(JSON.stringify(e.value)))
     return { value: undefined }
   })
+  // The mod deletes nothing, and a test can only see a delete that slipped in when the store carries it out.
+  on('store.delete', (_, e) => {
+    host.store.delete(e.key)
+    return { value: undefined }
+  })
   on('session.authorize', () => ({
     value: host.credential === null ? null : { handle: HANDLE, kind: host.credential },
   }))

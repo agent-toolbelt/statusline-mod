@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import type { UsageRecord } from '../types/index.d.ts'
+import type { UsageFacts, UsageRecord } from '../types/index.d.ts'
 import type { FakeHost, HostOptions } from './testing.ts'
 import { bandChips, fakeHost, startSession } from './testing.ts'
 import { storeKey } from './usage.ts'
@@ -36,6 +36,18 @@ const LINE_ON = { options: { usage_line: true } }
 
 // Thirty seconds after the clock's start.
 const CLAIM = { backoffMs: null, body: null, fetchedAt: null, nextAt: 1794996230000 }
+
+const BEFORE_RELOAD: UsageFacts = {
+  credential: 'bearer',
+  loginId: 'a',
+  profile: {
+    backoffMs: null,
+    fetchedAt: 1794996200000,
+    identity: { email: 'a@example.com', key: 'a', plan: 'max', tier: 'default_claude_max_20x' },
+    nextAt: 1794999800000,
+  },
+  usage: CLAIM,
+}
 
 function stored(percent: number, fetchedAt: number): UsageRecord {
   return {
@@ -236,8 +248,19 @@ test('an API key session shows no fetched chip', LINE_ON, async ($, on) => {
 test('a session with the line off leaves the shared record alone', async ($, on) => {
   const host = fakeHost(on, STOCK)
   host.store.set(storeKey('a'), CLAIM)
+  // The state of a session that fetched for the account `a` before a reload that turned the option off. Each later
+  // read gets the state as the mod wrote it.
+  let isSeeded = false
+  on('state.get', (_, e, next) => {
+    if (isSeeded || e.plugin !== 'statusline-mod' || e.key !== 'usage') {
+      return next(e)
+    }
+    isSeeded = true
+    return { value: { value: BEFORE_RELOAD, version: 0 } }
+  })
   await startSession($, host)
 
+  expect(isSeeded).toBe(true)
   expect(host.store.get(storeKey('a'))).toEqual(CLAIM)
 })
 
