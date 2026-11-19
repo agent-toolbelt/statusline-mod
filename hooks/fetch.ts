@@ -80,10 +80,17 @@ function booked(
   return { backoffMs: step, nextAt: now + step }
 }
 
+// The windows that the client measured belong to the login of their measure, and the band prefers them to the
+// fetched ones. An idle session gets no new measure, so they leave with their login, ahead of the write that shows
+// the next one.
+async function dropMeasured($: EngineInterface): Promise<void> {
+  await updateSession($, facts => ({ ...facts, liveSession: null, liveWeek: null }))
+}
+
 // The numbers in the state belong to the identity that the state held with them. A profile that differs from it in
-// its key or its email names a second login, and the numbers leave in the same write. Two profiles with no key can
-// differ in the email alone. With no identity before, the numbers were fetched with this session's own credential
-// and stay.
+// its key or its email names a second login, and the numbers leave in the same write, after the windows that the
+// client measured. Two profiles with no key can differ in the email alone. With no identity before, the numbers
+// were fetched and the windows measured with this session's own credential, and both stay.
 async function askProfile($: EngineInterface, facts: UsageFacts, handle: string, lifeMs: number): Promise<UsageFacts> {
   const now = await $.clock.now()
   const { profile } = facts
@@ -94,15 +101,18 @@ async function askProfile($: EngineInterface, facts: UsageFacts, handle: string,
   const answeredAt = await $.clock.now()
   const identity = answer?.status === 200 ? parseProfile(parseJson(answer.text)) : null
   const earlier = profile.identity
+  const isSecondLogin = identity !== null && earlier !== null &&
+    (earlier.key !== identity.key || earlier.email !== identity.email)
   const next: UsageFacts = identity === null
     ? { ...facts, profile: { ...profile, ...booked(profile.backoffMs, answer, answeredAt) } }
     : {
       ...facts,
       profile: { backoffMs: null, fetchedAt: now, identity, nextAt: now + lifeMs },
-      usage: earlier === null || (earlier.key === identity.key && earlier.email === identity.email)
-        ? facts.usage
-        : null,
+      usage: isSecondLogin ? null : facts.usage,
     }
+  if (isSecondLogin) {
+    await dropMeasured($)
+  }
   await writeUsage($, next)
 
   return next
@@ -169,13 +179,11 @@ async function askUsage(
   await writeUsage($, { ...facts, usage: final })
 }
 
-// The windows that the client measured belong to the login of their measure, and the band prefers them to the
-// fetched ones. An idle session gets no new measure, so they leave with an earlier subscription login, ahead of the
-// write that starts the new facts. The first round of a session finds the kind `none` and drops nothing: the
-// windows that the start read are the present login's.
+// An earlier subscription login takes its measured windows with it. The first round of a session finds the kind
+// `none` and drops nothing: the windows that the start read are the present login's.
 async function startOver($: EngineInterface, earlier: Credential, next: UsageFacts): Promise<void> {
   if (earlier === 'bearer') {
-    await updateSession($, facts => ({ ...facts, liveSession: null, liveWeek: null }))
+    await dropMeasured($)
   }
   await writeUsage($, next)
 }

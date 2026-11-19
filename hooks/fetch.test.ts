@@ -438,6 +438,23 @@ test('a second email with no organization id drops the first one\'s numbers', LI
   await host.clock.advance(5000)
 })
 
+test('a profile that names a second login drops the windows that the client measured', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, NO_CONFIG)
+  await startSession($, host)
+  await measureWindow($, 'five_hour', 80)
+  // With no config file the profile is asked again after one interval. This answer names the same login.
+  await host.clock.advance(60000)
+  expect(await bandText($)).toContain('5h:80%')
+
+  host.answers[PROFILE] = ACCOUNT_B
+  host.answers[USAGE] = { status: 200, text: '{"five_hour":{"utilization":45}}' }
+  await host.clock.advance(60000)
+  const after = await bandText($)
+  expect(after).toContain('b@example.com')
+  expect(after).toContain('5h:45%')
+  expect(after).not.toContain('5h:80%')
+})
+
 test('a newer stored answer wins over this session\'s late one', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: ACCOUNT_A, [USAGE]: { ...USED_23, delayMs: 5000 } } })
   await startSession($, host)
