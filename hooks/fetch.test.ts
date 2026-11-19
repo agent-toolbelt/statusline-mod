@@ -51,7 +51,7 @@ const STOCK: HostOptions = {
   answers: { [PROFILE]: ACCOUNT_A, [USAGE]: USED_23 },
   credential: 'bearer',
   env: { HOME: '/home/u' },
-  files: { [CONFIG]: '{"oauthAccount":{"accountUuid":"a"}}' },
+  files: { [CONFIG]: '{"oauthAccount":{"accountUuid":"a","organizationUuid":"o-a"}}' },
 }
 const GATEWAY: HostOptions = { ...STOCK, env: { ANTHROPIC_BASE_URL: 'https://gw.example', HOME: '/home/u' } }
 // The same login where the config file is missing, so its read fails.
@@ -332,7 +332,11 @@ test('a body that is no usage counts as a failure', LINE_ON, async ($, on) => {
 })
 
 test('a session stores its numbers under its own account alone', LINE_ON, async ($, on) => {
-  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: ACCOUNT_B, [USAGE]: USED_23 } })
+  const host = fakeHost(on, {
+    ...STOCK,
+    answers: { [PROFILE]: ACCOUNT_B, [USAGE]: USED_23 },
+    files: { [CONFIG]: '{"oauthAccount":{"accountUuid":"b","organizationUuid":"o-b"}}' },
+  })
   host.store.set(storeKey('a/o-a'), stored(80, 1794996200000))
   await startSession($, host)
 
@@ -348,7 +352,7 @@ test('a login switch drops the numbers at once', LINE_ON, async ($, on) => {
   expect(before).toContain('5h:23%')
   expect(before).toContain('Max 20x')
 
-  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b"}}')
+  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b","organizationUuid":"o-b"}}')
   host.answers[PROFILE] = { ...ACCOUNT_B, delayMs: 5000 }
   await host.clock.advance(10000)
   const after = await bandText($)
@@ -367,7 +371,7 @@ test('a login change whose start over did not land shows no figure of the earlie
   await startSession($, host)
   expect(await bandText($)).toContain('5h:23%')
 
-  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b"}}')
+  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b","organizationUuid":"o-b"}}')
   host.answers[USAGE] = { status: 500, text: '' }
   isRefused = true
   await host.clock.advance(10000)
@@ -382,7 +386,7 @@ test('a login change drops the windows that the client measured', LINE_ON, async
   await measureWindow($, 'five_hour', 80)
   expect(await bandText($)).toContain('5h:80%')
 
-  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b"}}')
+  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b","organizationUuid":"o-b"}}')
   host.answers[PROFILE] = ACCOUNT_B
   await host.clock.advance(10000)
   const after = await bandText($)
@@ -517,7 +521,11 @@ test('a profile answer whose write did not land shows no email of it', LINE_ON, 
 })
 
 test('two organizations of one account keep two records', LINE_ON, async ($, on) => {
-  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: ORGANIZATION_2, [USAGE]: USED_23 } })
+  const host = fakeHost(on, {
+    ...STOCK,
+    answers: { [PROFILE]: ORGANIZATION_2, [USAGE]: USED_23 },
+    files: { [CONFIG]: '{"oauthAccount":{"accountUuid":"u-1","organizationUuid":"o-2"}}' },
+  })
   host.store.set(storeKey('u-1/o-1'), stored(80, 1794996200000))
   await startSession($, host)
 
@@ -570,7 +578,8 @@ test('a config file that is no JSON object and did not change is read one time',
 test('a config file of a new size and the same change time is read again', LINE_ON, async ($, on) => {
   const host = fakeHost(on, STOCK)
   await startSession($, host)
-  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"bb"}}'
+  // The ids of `b` have the length of those of `a`, so a further field gives the text its new size.
+  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"b","organizationUuid":"o-b"},"theme":"dark"}'
   host.answers[PROFILE] = ACCOUNT_B
   await host.clock.advance(10000)
 
@@ -583,7 +592,7 @@ test('a config file that is back after a round without it is read again', LINE_O
   delete host.files[CONFIG]
   await host.clock.advance(10000)
   // Put back with no rewrite, so the file has the size and the change time of the first read.
-  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"a"}}'
+  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"a","organizationUuid":"o-a"}}'
   await host.clock.advance(10000)
 
   expect(host.reads.filter(path => path === CONFIG)).toEqual([CONFIG, CONFIG])
@@ -593,21 +602,23 @@ test('a second rewrite inside the same tick of the file clock is read', LINE_ON,
   const host = fakeHost(on, { ...STOCK, readDelayMs: 1500 })
   await startSession($, host)
   await host.clock.advance(9000)
-  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b"}}')
+  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b","organizationUuid":"o-b"}}')
   host.answers[PROFILE] = ACCOUNT_B
   // This round starts its read one second after the file's change time and ends it 2.5 seconds after that time.
   await host.clock.advance(3000)
   expect(sent(host, PROFILE)).toBe(2)
 
   // A third login in a text of the same size, with the change time of the second.
-  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"c"}}'
+  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"c","organizationUuid":"o-c"}}'
   await host.clock.advance(10000)
   expect(sent(host, PROFILE)).toBe(3)
 })
 
 // A config file of five megabytes that names its account at the end, in the second part of a read.
-function largeConfig(accountId: string): string {
-  return `{"pad":"${'x'.repeat(5242880)}","oauthAccount":{"accountUuid":"${accountId}"}}`
+function largeConfig(accountId: string, organizationId: string): string {
+  const pad = 'x'.repeat(5242880)
+
+  return `{"pad":"${pad}","oauthAccount":{"accountUuid":"${accountId}","organizationUuid":"${organizationId}"}}`
 }
 
 test('a config file above 32 MiB is not read', LINE_ON, async ($, on) => {
@@ -619,17 +630,17 @@ test('a config file above 32 MiB is not read', LINE_ON, async ($, on) => {
 })
 
 test('a round whose config file changed during the read asks no route', LINE_ON, async ($, on) => {
-  const host = fakeHost(on, { ...STOCK, files: { [CONFIG]: largeConfig('a') } })
+  const host = fakeHost(on, { ...STOCK, files: { [CONFIG]: largeConfig('a', 'o-a') } })
   await startSession($, host)
   await host.clock.advance(50000)
-  rewrite(host, CONFIG, largeConfig('b'))
+  rewrite(host, CONFIG, largeConfig('b', 'o-b'))
   host.answers[PROFILE] = ACCOUNT_B
   // The file changes one more time after the first part that the next round reads of it.
   let isArmed = true
   host.afterRead = path => {
     if (isArmed && path === CONFIG) {
       isArmed = false
-      rewrite(host, CONFIG, largeConfig('b'))
+      rewrite(host, CONFIG, largeConfig('b', 'o-b'))
     }
   }
   // The usage route is due in this round, one interval after the first fetch.
