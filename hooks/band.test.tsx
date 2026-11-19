@@ -180,6 +180,26 @@ test('one failed read at the start still starts the tick', async ($, on) => {
   expect(times.at(-1)).toBe(1794996210000)
 })
 
+test('a rejected usage read at the start still seeds from the transcript', async ($, on) => {
+  const host = fakeHost(on, { files: { [TRANSCRIPT]: LAST_ROW }, transcriptPath: TRANSCRIPT, usage: null })
+  await startSession($, host)
+
+  const chips = await bandChips($)
+  expect(chips).toContain('Fable 5.2')
+  expect(chips).toContain('cache_age:3m20s')
+})
+
+test('a seed of the earlier conversation does not land after /clear', async ($, on) => {
+  const earlier = '{"type":"assistant","timestamp":"2026-11-18T10:00:00.000Z","message":{"role":"assistant",' +
+    '"usage":{"input_tokens":10,"cache_read_input_tokens":80,"cache_creation_input_tokens":10}}}\n'
+  const host = fakeHost(on, { files: { [TRANSCRIPT]: earlier }, readDelayMs: 1000, transcriptPath: TRANSCRIPT })
+  await startSession($, host)
+  await $.classic.SessionStart({ source: 'clear' })
+  await host.clock.advance(1000)
+
+  expect(await bandChips($)).toEqual(['Fable 5.2'])
+})
+
 test('an agent\'s session event leaves the facts alone', async ($, on) => {
   const host = fakeHost(on)
   await startSession($, host)
@@ -188,6 +208,25 @@ test('an agent\'s session event leaves the facts alone', async ($, on) => {
   await host.clock.settle()
 
   expect(await bandChips($)).toContain('cache:80%')
+})
+
+test('a band with no chip is the engine\'s node', { options: { hidden_chips: 'model' } }, async ($, on) => {
+  const host = fakeHost(on)
+  // Stands for the engine's own node, which the band yields to.
+  on('ui.render', { component: 'AbovePrompt' }, ($$, e) => {
+    const { Text } = $$.ui.resolve(e)
+
+    return <Text>engine</Text>
+  })
+  await startSession($, host)
+
+  // Each element of the drawing counts, because an empty Box of the band holds no Text and still takes a row.
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await mountBand($, surface)
+    const drawn = (await ui.findAll({})).map(element => ({ text: element.text, type: element.type }))
+    await ui.unmount()
+    expect(drawn).toEqual([{ text: 'engine', type: 'Text' }])
+  }
 })
 
 test('a band of ten cells still answers its rows', async ($, on) => {
