@@ -48,34 +48,27 @@ function isFableLimit(limit: Json): boolean {
 }
 
 // Status 200 alone proves nothing about the body, so a body must hold a reading before it replaces the last one. A
-// seat with the spend switched off has given a reading.
+// seat with the spend switched off has given a reading. A window's object with no share in it has given none, so the
+// rule asks the parsed windows.
 export function parseUsage(body: unknown): UsageBody | null {
   const raw = object(body) ?? {}
   const fiveHour = object(raw['five_hour'])
   const sevenDay = object(raw['seven_day'])
-  const limits = limitList(raw['limits'])
+  const fableLimit = limitList(raw['limits'])?.find(isFableLimit)
   const extra = object(raw['extra_usage'])
   const spend: FetchedSpend | null = extra === null ? null : {
     limitCents: number(extra['monthly_limit']),
     percent: number(extra['utilization']),
     usedCents: number(extra['used_credits']),
   }
+  const fable = fableLimit === undefined ? null : windowOf(fableLimit['percent'], fableLimit['resets_at'])
   const isSpendOff = extra?.['is_enabled'] === false
+  const session = fiveHour === null ? null : windowOf(fiveHour['utilization'], fiveHour['resets_at'])
+  const week = sevenDay === null ? null : windowOf(sevenDay['utilization'], sevenDay['resets_at'])
   const hasMeter = spend !== null && (spend.percent !== null || (spend.usedCents !== null && spend.limitCents !== null))
-  const hasContent = fiveHour !== null || sevenDay !== null || (limits !== null && limits.length > 0) || isSpendOff ||
-    hasMeter
-  if (!hasContent) {
-    return null
-  }
-  const fable = limits?.find(isFableLimit)
+  const hasReading = fable !== null || session !== null || week !== null || isSpendOff || hasMeter
 
-  return {
-    fable: fable === undefined ? null : windowOf(fable['percent'], fable['resets_at']),
-    isSpendOff,
-    session: fiveHour === null ? null : windowOf(fiveHour['utilization'], fiveHour['resets_at']),
-    spend,
-    week: sevenDay === null ? null : windowOf(sevenDay['utilization'], sevenDay['resets_at']),
-  }
+  return hasReading ? { fable, isSpendOff, session, spend, week } : null
 }
 
 // Each real profile names an email or a plan, so an answer with neither is taken for an error.

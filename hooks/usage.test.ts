@@ -105,6 +105,7 @@ test('a route is due at its time, and a time too far ahead is no hold', () => {
 test('a body with no content is no answer', () => {
   expect(parseUsage({})).toBeNull()
   expect(parseUsage({ error: { type: 'x' } })).toBeNull()
+  expect(parseUsage({ five_hour: {} })).toBeNull()
   expect(parseUsage({ five_hour: { utilization: 23, resets_at: '2026-11-18T12:00:00Z' } }))
     .toEqual(body({ session: { percent: 23, resetsAt: 1795003200000 } }))
   expect(parseUsage({ extra_usage: { is_enabled: false } })?.isSpendOff).toBe(true)
