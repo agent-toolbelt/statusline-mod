@@ -14,12 +14,16 @@ const BETA = { 'anthropic-beta': 'oauth-2025-04-20' }
 const ACCOUNT_A = {
   status: 200,
   text: '{"account":{"uuid":"a","email":"a@example.com","has_claude_max":true},' +
-    '"organization":{"rate_limit_tier":"default_claude_max_20x"}}',
+    '"organization":{"uuid":"o-a","rate_limit_tier":"default_claude_max_20x"}}',
 }
 const ACCOUNT_B = {
   status: 200,
   text: '{"account":{"uuid":"b","email":"b@example.com","has_claude_max":true},' +
-    '"organization":{"rate_limit_tier":"default_claude_max_20x"}}',
+    '"organization":{"uuid":"o-b","rate_limit_tier":"default_claude_max_20x"}}',
+}
+const NO_ORGANIZATION = {
+  status: 200,
+  text: '{"account":{"uuid":"a","email":"a@example.com","has_claude_max":true}}',
 }
 const ORGANIZATION_1 = {
   status: 200,
@@ -60,7 +64,7 @@ const BEFORE_RELOAD: UsageFacts = {
   profile: {
     backoffMs: null,
     fetchedAt: 1794996200000,
-    identity: { email: 'a@example.com', key: 'a', plan: 'max', tier: 'default_claude_max_20x' },
+    identity: { email: 'a@example.com', key: 'a/o-a', plan: 'max', tier: 'default_claude_max_20x' },
     nextAt: 1794999800000,
   },
   usage: CLAIM,
@@ -196,7 +200,7 @@ test('a tick during a slow round sends no second request', LINE_ON, async ($, on
 
 test('a claim in the store holds a second session back', LINE_ON, async ($, on) => {
   const host = fakeHost(on, STOCK)
-  host.store.set(storeKey('a'), CLAIM)
+  host.store.set(storeKey('a/o-a'), CLAIM)
   await startSession($, host)
 
   expect(host.requests.map(request => request.url)).toEqual([PROFILE])
@@ -235,12 +239,12 @@ test('a body that is no usage counts as a failure', LINE_ON, async ($, on) => {
 
 test('a session stores its numbers under its own account alone', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: ACCOUNT_B, [USAGE]: USED_23 } })
-  host.store.set(storeKey('a'), stored(80, 1794996200000))
+  host.store.set(storeKey('a/o-a'), stored(80, 1794996200000))
   await startSession($, host)
 
   expect(await bandText($)).toContain('5h:23%')
-  expect(host.store.get(storeKey('a'))).toEqual(stored(80, 1794996200000))
-  expect(host.store.get(storeKey('b'))).toMatchObject({ body: { session: { percent: 23 } } })
+  expect(host.store.get(storeKey('a/o-a'))).toEqual(stored(80, 1794996200000))
+  expect(host.store.get(storeKey('b/o-b'))).toMatchObject({ body: { session: { percent: 23 } } })
 })
 
 test('a login switch drops the numbers at once', LINE_ON, async ($, on) => {
@@ -309,25 +313,33 @@ test('a session with no identity keeps its numbers to itself', LINE_ON, async ($
   expect([...host.store.keys()]).toEqual([])
 })
 
+test('a profile that names no organization keeps the numbers in the session', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: NO_ORGANIZATION, [USAGE]: USED_23 } })
+  await startSession($, host)
+
+  expect(await bandText($)).toContain('5h:23%')
+  expect([...host.store.keys()]).toEqual([])
+})
+
 test('a newer stored answer wins over this session\'s late one', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: ACCOUNT_A, [USAGE]: { ...USED_23, delayMs: 5000 } } })
   await startSession($, host)
   // A second session's answer, one second after this session sent its request.
-  host.store.set(storeKey('a'), stored(40, 1794996201000))
+  host.store.set(storeKey('a/o-a'), stored(40, 1794996201000))
   await host.clock.advance(5000)
 
-  expect(host.store.get(storeKey('a'))).toEqual(stored(40, 1794996201000))
+  expect(host.store.get(storeKey('a/o-a'))).toEqual(stored(40, 1794996201000))
 })
 
 test('a clock that went back does not discard this session\'s answers', LINE_ON, async ($, on) => {
   const host = fakeHost(on, STOCK)
   // Fetched three hours ahead of the clock, before the clock was set back.
-  host.store.set(storeKey('a'), stored(80, 1795007000000))
+  host.store.set(storeKey('a/o-a'), stored(80, 1795007000000))
   await startSession($, host)
 
   expect(sent(host, USAGE)).toBe(1)
   expect(await bandText($)).toContain('5h:23%')
-  expect(host.store.get(storeKey('a'))).toMatchObject({ body: { session: { percent: 23 } } })
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: { session: { percent: 23 } } })
 })
 
 test('a request with no answer ends as a failed one', LINE_ON, async ($, on) => {
@@ -336,7 +348,7 @@ test('a request with no answer ends as a failed one', LINE_ON, async ($, on) => 
   // The answer of 23 comes ten seconds after the limit of 30 seconds ran out.
   await host.clock.advance(40000)
   expect(await bandText($)).not.toContain('5h:23%')
-  expect(host.store.get(storeKey('a'))).toMatchObject({ body: null })
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: null })
   // The failure at 30 seconds waits two minutes.
   await host.clock.advance(100000)
   expect(sent(host, USAGE)).toBe(1)
@@ -361,7 +373,7 @@ test('an API key session shows no fetched chip', LINE_ON, async ($, on) => {
 
 test('a session with the line off leaves the shared record alone', async ($, on) => {
   const host = fakeHost(on, STOCK)
-  host.store.set(storeKey('a'), CLAIM)
+  host.store.set(storeKey('a/o-a'), CLAIM)
   // The state of a session that fetched for the account `a` before a reload that turned the option off. Each later
   // read gets the state as the mod wrote it.
   let isSeeded = false
@@ -375,7 +387,7 @@ test('a session with the line off leaves the shared record alone', async ($, on)
   await startSession($, host)
 
   expect(isSeeded).toBe(true)
-  expect(host.store.get(storeKey('a'))).toEqual(CLAIM)
+  expect(host.store.get(storeKey('a/o-a'))).toEqual(CLAIM)
 })
 
 test('the engine\'s windows open the line on a custom endpoint', LINE_ON, async ($, on) => {

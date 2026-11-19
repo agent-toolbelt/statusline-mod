@@ -97,8 +97,9 @@ export function parseProfile(body: unknown): Identity | null {
   return {
     email,
     // The usage route answers for the organization of the credential, so one account in two organizations needs a key
-    // for each.
-    key: accountKey === null || organizationId === null ? accountKey : `${accountKey}/${organizationId}`,
+    // for each. A profile that names no organization gets no key: under the account alone, those two organizations
+    // would read and write one record.
+    key: accountKey === null || organizationId === null ? null : `${accountKey}/${organizationId}`,
     plan,
     tier: text(organization['rate_limit_tier']),
   }
