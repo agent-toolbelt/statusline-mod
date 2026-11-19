@@ -366,6 +366,31 @@ test('a login change drops the windows that the client measured', LINE_ON, async
   expect(after).not.toContain('5h:80%')
 })
 
+test('a login change after a write that did not land drops the measured windows', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: { status: 500, text: '' }, [USAGE]: USED_23 } })
+  // While the switch is on, the engine takes no write of the usage state.
+  let isRefused = false
+  on('state.set', (_, e, next) => (
+    isRefused && e.key === 'usage' ? { value: { isSet: false, version: 0 } } : next(e)
+  ))
+  await startSession($, host)
+  await measureWindow($, 'five_hour', 80)
+  host.answers[PROFILE] = ACCOUNT_A
+  // The profile is asked again two minutes after its failure, and the write of its answer does not land.
+  await host.clock.advance(110000)
+  isRefused = true
+  await host.clock.advance(10000)
+  isRefused = false
+
+  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b"}}')
+  host.answers[PROFILE] = ACCOUNT_B
+  host.answers[USAGE] = { status: 200, text: '{"five_hour":{"utilization":45}}' }
+  await host.clock.advance(10000)
+  const after = await bandText($)
+  expect(after).toContain('5h:45%')
+  expect(after).not.toContain('5h:80%')
+})
+
 test('a change to an API key drops the windows of the subscription login', LINE_ON, async ($, on) => {
   const host = fakeHost(on, STOCK)
   await startSession($, host)
@@ -375,6 +400,26 @@ test('a change to an API key drops the windows of the subscription login', LINE_
   host.credential = 'api-key'
   await host.clock.advance(10000)
   expect(await bandText($)).not.toContain('5h:80%')
+})
+
+test('a change to an API key whose write did not land shows no figure of the subscription login', LINE_ON, async (
+  $, on,
+) => {
+  const host = fakeHost(on, STOCK)
+  // While the switch is on, the engine takes no write of the usage state.
+  let isRefused = false
+  on('state.set', (_, e, next) => (
+    isRefused && e.key === 'usage' ? { value: { isSet: false, version: 0 } } : next(e)
+  ))
+  await startSession($, host)
+  expect(await bandText($)).toContain('Max 20x')
+
+  host.credential = 'api-key'
+  isRefused = true
+  await host.clock.advance(10000)
+  const after = await bandText($)
+  expect(after).not.toContain('Max 20x')
+  expect(after).not.toContain('a@example.com')
 })
 
 test('the first round keeps a window that the client measured before it', LINE_ON, async ($, on) => {

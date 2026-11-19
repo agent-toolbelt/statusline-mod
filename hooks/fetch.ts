@@ -44,6 +44,10 @@ function isEmpty(facts: UsageFacts): boolean {
     profile.tier === null
 }
 
+function hasLoginChanged(earlier: LoginRead, read: LoginRead): boolean {
+  return read.id !== earlier.id || (earlier.isRead && !read.isRead)
+}
+
 // Built apart from the request, so the timer's closure holds no handle.
 function answerLimit($: EngineInterface): { reached: Promise<null>; stop: () => void } {
   let reach: (value: null) => void = () => undefined
@@ -245,14 +249,13 @@ async function runRound($: EngineInterface, options: Options, env: EnvFacts): Pr
   // An earlier login's plan and numbers must not stay beside the next login, so the round starts over where it cannot
   // tell that the login is the one that the memory names: no memory of the state, a different kind of credential, a
   // different id in the config file, or a file that was read before and cannot be read now.
-  if (described === null || credential !== facts.credential || login.id !== described.read.id ||
-    (described.read.isRead && !login.isRead)) {
+  if (described === null || credential !== facts.credential || hasLoginChanged(described.read, login)) {
     held = { email: null, generation: facts.generation + 1, key: null, read: login }
     current = { ...EMPTY_USAGE, credential, generation: held.generation }
-    // Only a change that the memory saw on a subscription login takes the windows that the client measured. A memory
-    // that describes no state stands for a reload, whose start emptied the windows, or for a write that did not land,
-    // whose round already dropped them where they belonged to an earlier login.
-    await startOver($, held, current, facts.credential === 'bearer' && described !== null)
+    // The windows that the client measured belong to the login of the memory's last read, so a change against that
+    // read takes them, whether or not the state took the write of that read's round. A null memory stands for a
+    // reload, whose start emptied the windows, or for a round that could not ask.
+    await startOver($, held, current, memory !== null && hasLoginChanged(memory.read, login))
   } else {
     held = { ...described, read: login }
     memory = held
