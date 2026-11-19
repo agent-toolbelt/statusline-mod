@@ -111,3 +111,126 @@ export function detectState(hasUnmerged: boolean, files: ReadonlySet<string>): G
   }
   return null
 }
+
+export type GitDirs = { commonDir: string; gitDir: string }
+
+const HEADS_PREFIX = 'ref: refs/heads/'
+
+function isAbsolute(path: string): boolean {
+  return /^([A-Za-z]:)?[\\/]/.test(path)
+}
+
+// Git prints a directory relative to the one it ran in, so each path is made whole with `.` and `..` folded.
+export function resolvePath(base: string, path: string): string {
+  const [head = '', ...parts] = (isAbsolute(path) ? path : `${base}/${path}`).split(/[\\/]/)
+  const kept: string[] = []
+  for (const part of parts) {
+    if (part === '..') {
+      kept.pop()
+    } else if (part !== '' && part !== '.') {
+      kept.push(part)
+    }
+  }
+  return `${head}/${kept.join('/')}`
+}
+
+function lastName(path: string): string | null {
+  return path.split('/').filter(part => part !== '').at(-1) ?? null
+}
+
+export function parseDirs(cwd: string, output: string): GitDirs | null {
+  const [gitDir = '', commonDir = ''] = output.split(/\r?\n/)
+  if (gitDir === '' || commonDir === '') {
+    return null
+  }
+  return { commonDir: resolvePath(cwd, commonDir), gitDir: resolvePath(cwd, gitDir) }
+}
+
+export function parseGitFile(top: string, text: string): string | null {
+  const named = /^gitdir: (.+)$/m.exec(text)?.[1]?.trim()
+
+  return named === undefined ? null : resolvePath(top, named)
+}
+
+export function parseCommonDir(gitDir: string, text: string): string {
+  const common = text.trim()
+
+  return common === '' ? gitDir : resolvePath(gitDir, common)
+}
+
+export function parseHead(text: string): string | null {
+  const head = text.trim()
+  if (head.startsWith(HEADS_PREFIX)) {
+    const name = head.slice(HEADS_PREFIX.length)
+    // A reftable repository keeps this placeholder in the file.
+    return name === '' || name === '.invalid' ? null : name
+  }
+  return /^[0-9a-f]{40,}$/i.test(head) ? 'HEAD' : null
+}
+
+export function parseUnmerged(output: string): boolean {
+  return output.trim() !== ''
+}
+
+// Git writes `[remote "a\"b"]` for a remote named `a"b`.
+function unquote(raw: string): string | null {
+  if (raw.length < 2 || !raw.startsWith('"') || !raw.endsWith('"')) {
+    return null
+  }
+  let name = ''
+  let isEscaped = false
+  for (const char of raw.slice(1, -1)) {
+    if (!isEscaped && char === '\\') {
+      isEscaped = true
+    } else {
+      name += char
+      isEscaped = false
+    }
+  }
+  return isEscaped ? null : name
+}
+
+// A folder path under `refs/remotes` reads two ways once a remote's name holds a slash, so the config lists the names.
+export function remoteNames(config: string): string[] {
+  const names: string[] = []
+  for (const line of config.split(/\r?\n/)) {
+    const quoted = /^\s*\[\s*remote\s+(".*")\s*\]\s*$/.exec(line)?.[1]
+    const name = quoted === undefined ? null : unquote(quoted)
+    // A `..` part would take the read of the head file out of `refs/remotes`.
+    if (name !== null && name !== '' && !name.split('/').includes('..') && !names.includes(name)) {
+      names.push(name)
+    }
+  }
+  return names
+}
+
+export function parseRemoteHead(text: string, remote: string): string | null {
+  const head = text.trim()
+  const target = head.startsWith('ref: ') ? head.slice('ref: '.length) : ''
+
+  return target.startsWith(`refs/remotes/${remote}/`) ? target : null
+}
+
+// Git keeps a submodule's repository in `.git/modules`, or in `worktrees/<name>/modules` for a superproject's linked
+// worktree.
+export function isSubmoduleDir(commonDir: string): boolean {
+  const parts = commonDir.split('/')
+
+  return parts.some((part, at) => part === 'modules' && (parts[at - 1] === '.git' || parts[at - 2] === 'worktrees'))
+}
+
+// A linked worktree's folder can have any name, so the folder that holds the shared git directory names the
+// repository.
+export function commonDirName(commonDir: string): string | null {
+  const parts = commonDir.split('/')
+
+  return parts.length < 3 ? null : parts.at(-2) ?? null
+}
+
+export function topLevelName(cwd: string, output: string): string | null {
+  return lastName(resolvePath(cwd, output.trim()))
+}
+
+export function parseStash(output: string): number {
+  return count(output.trim())
+}

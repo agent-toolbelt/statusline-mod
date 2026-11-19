@@ -1,6 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
-import { detectState, isDefaultBranch, parseRemote, parseStatus, parseSync } from './git.ts'
+import {
+  detectState, isDefaultBranch, isSubmoduleDir, parseCommonDir, parseGitFile, parseHead, parseRemote, parseStatus,
+  parseSync, resolvePath,
+} from './git.ts'
 
 test('the status counts untracked, renamed and unmerged entries', () => {
   const output = '# branch.oid 2b6f0c1d8e9a7f3b4c5d6e7f8091a2b3c4d5e6f7\n' +
@@ -48,4 +51,29 @@ test('a remote address gives a web address with no credential', () => {
   expect(parseRemote('https://user:token@github.com/acme/app')).toEqual(app)
   expect(parseRemote('ssh://git@github.com:2222/acme/app.git')).toEqual(app)
   expect(parseRemote('/srv/git/app.git')).toBeNull()
+})
+
+test('the head file names a branch, a detached head or nothing', () => {
+  expect(parseHead('ref: refs/heads/feat/x\n')).toBe('feat/x')
+  expect(parseHead('ref: refs/heads/.invalid\n')).toBeNull()
+  expect(parseHead('2b6f0c1d8e9a7f3b4c5d6e7f8091a2b3c4d5e6f7\n')).toBe('HEAD')
+  expect(parseHead('garbage\n')).toBeNull()
+})
+
+test('a submodule\'s git directory is told from a repository\'s', () => {
+  expect(isSubmoduleDir('/w/super/.git/modules/lib')).toBe(true)
+  expect(isSubmoduleDir('/w/modules/.git')).toBe(false)
+  expect(isSubmoduleDir('/w/super/.git/worktrees/wt/modules/lib')).toBe(true)
+  expect(isSubmoduleDir('/w/worktrees/modules/.git')).toBe(false)
+})
+
+test('a Windows path keeps its drive', () => {
+  // From a subdirectory git prints the git directory whole and the common directory relative to it.
+  expect(resolvePath('C:\\w\\app\\src', 'C:/w/app/.git')).toBe('C:/w/app/.git')
+  expect(resolvePath('C:\\w\\app\\src', '../.git')).toBe('C:/w/app/.git')
+})
+
+test('a .git file leads to its own git directory and the shared one', () => {
+  expect(parseGitFile('/w/super/lib', 'gitdir: ../.git/modules/lib\n')).toBe('/w/super/.git/modules/lib')
+  expect(parseCommonDir('/w/app/.git/worktrees/wt', '../..\n')).toBe('/w/app/.git')
 })

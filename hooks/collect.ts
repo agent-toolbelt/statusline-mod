@@ -1,10 +1,14 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { GitFacts, PlaceFacts } from '../types/index.d.ts'
-import { detectState, isDefaultBranch, parseRemote, parseStatus, parseSync } from './git.ts'
+import type { GitDirs } from './git.ts'
+import {
+  commonDirName, detectState, isDefaultBranch, isSubmoduleDir, parseCommonDir, parseDirs, parseGitFile, parseHead,
+  parseRemote, parseRemoteHead, parseStash, parseStatus, parseSync, parseUnmerged, remoteNames, resolvePath,
+  topLevelName,
+} from './git.ts'
 import { readPlace, writePlace } from './state.ts'
 
-type Dirs = { commonDir: string; gitDir: string }
 type Fresh = { cwd: string; remote: string | null }
 type Request = { fresh: Fresh | null }
 
@@ -17,8 +21,6 @@ const SYNC_ARGS = ['rev-list', '--count', '--left-right', 'HEAD...@{u}']
 
 // The index lock that a status takes to refresh the index would make the person's own git command fail meanwhile.
 const NO_LOCKS = { GIT_OPTIONAL_LOCKS: '0' }
-
-const HEADS_PREFIX = 'ref: refs/heads/'
 
 let isReading = false
 // A trigger during a read asks for one more. A later trigger's directory replaces an earlier one's, and a trigger
@@ -37,36 +39,6 @@ async function runGit(
   }
 }
 
-function isAbsolute(path: string): boolean {
-  return /^([A-Za-z]:)?[\\/]/.test(path)
-}
-
-// Git prints a directory relative to the one it ran in, so each path is made whole with `.` and `..` folded.
-function resolvePath(base: string, path: string): string {
-  const [head = '', ...parts] = (isAbsolute(path) ? path : `${base}/${path}`).split(/[\\/]/)
-  const kept: string[] = []
-  for (const part of parts) {
-    if (part === '..') {
-      kept.pop()
-    } else if (part !== '' && part !== '.') {
-      kept.push(part)
-    }
-  }
-  return `${head}/${kept.join('/')}`
-}
-
-function lastName(path: string): string | null {
-  return path.split('/').filter(part => part !== '').at(-1) ?? null
-}
-
-function parseDirs(cwd: string, output: string): Dirs | null {
-  const [gitDir = '', commonDir = ''] = output.split(/\r?\n/)
-  if (gitDir === '' || commonDir === '') {
-    return null
-  }
-  return { commonDir: resolvePath(cwd, commonDir), gitDir: resolvePath(cwd, gitDir) }
-}
-
 async function isThere($: EngineInterface, path: string): Promise<boolean> {
   return $.fs.exists(path).catch(() => false)
 }
@@ -76,22 +48,19 @@ async function readText($: EngineInterface, path: string): Promise<string> {
 }
 
 // A linked worktree and a submodule keep a `.git` file that names their git directory.
-async function dirsAt($: EngineInterface, top: string, dotGit: string): Promise<Dirs | null> {
+async function dirsAt($: EngineInterface, top: string, dotGit: string): Promise<GitDirs | null> {
   if (await isThere($, `${dotGit}/HEAD`)) {
     return { commonDir: dotGit, gitDir: dotGit }
   }
-  const named = /^gitdir: (.+)$/m.exec(await readText($, dotGit))?.[1]?.trim()
-  if (named === undefined) {
+  const gitDir = parseGitFile(top, await readText($, dotGit))
+  if (gitDir === null) {
     return null
   }
-  const gitDir = resolvePath(top, named)
-  const common = (await readText($, `${gitDir}/commondir`)).trim()
-
-  return { commonDir: common === '' ? gitDir : resolvePath(gitDir, common), gitDir }
+  return { commonDir: parseCommonDir(gitDir, await readText($, `${gitDir}/commondir`)), gitDir }
 }
 
 // Without git, or with git past its budget, the nearest `.git` above the directory still names the repository.
-async function discoverDirs($: EngineInterface, dir: string): Promise<Dirs | null> {
+async function discoverDirs($: EngineInterface, dir: string): Promise<GitDirs | null> {
   const dotGit = resolvePath(dir, '.git')
   if (await isThere($, dotGit)) {
     return dirsAt($, dir, dotGit)
@@ -99,16 +68,6 @@ async function discoverDirs($: EngineInterface, dir: string): Promise<Dirs | nul
   const parent = resolvePath(dir, '..')
 
   return parent === dir ? null : discoverDirs($, parent)
-}
-
-async function headBranch($: EngineInterface, gitDir: string): Promise<string | null> {
-  const head = (await readText($, `${gitDir}/HEAD`)).trim()
-  if (head.startsWith(HEADS_PREFIX)) {
-    const name = head.slice(HEADS_PREFIX.length)
-    // A reftable repository keeps this placeholder in the file.
-    return name === '' || name === '.invalid' ? null : name
-  }
-  return /^[0-9a-f]{40,}$/i.test(head) ? 'HEAD' : null
 }
 
 // A detached head has no symbolic ref, so a head that still resolves to a commit reads as `HEAD`.
@@ -121,46 +80,13 @@ async function refsBranch($: EngineInterface, cwd: string, timeoutMs: number): P
 }
 
 async function hasUnmergedIndex($: EngineInterface, cwd: string, timeoutMs: number): Promise<boolean> {
-  return ((await runGit($, cwd, timeoutMs, ['ls-files', '--unmerged']))?.trim() ?? '') !== ''
-}
+  const output = await runGit($, cwd, timeoutMs, ['ls-files', '--unmerged'])
 
-// Git writes `[remote "a\"b"]` for a remote named `a"b`.
-function unquote(raw: string): string | null {
-  if (raw.length < 2 || !raw.startsWith('"') || !raw.endsWith('"')) {
-    return null
-  }
-  let name = ''
-  let isEscaped = false
-  for (const char of raw.slice(1, -1)) {
-    if (!isEscaped && char === '\\') {
-      isEscaped = true
-    } else {
-      name += char
-      isEscaped = false
-    }
-  }
-  return isEscaped ? null : name
-}
-
-// A folder path under `refs/remotes` reads two ways once a remote's name holds a slash, so the config lists the names.
-function remoteNames(config: string): string[] {
-  const names: string[] = []
-  for (const line of config.split(/\r?\n/)) {
-    const quoted = /^\s*\[\s*remote\s+(".*")\s*\]\s*$/.exec(line)?.[1]
-    const name = quoted === undefined ? null : unquote(quoted)
-    // A `..` part would take the read of the head file out of `refs/remotes`.
-    if (name !== null && name !== '' && !name.split('/').includes('..') && !names.includes(name)) {
-      names.push(name)
-    }
-  }
-  return names
+  return output !== null && parseUnmerged(output)
 }
 
 async function remoteHead($: EngineInterface, commonDir: string, name: string): Promise<string | null> {
-  const head = (await readText($, `${commonDir}/refs/remotes/${name}/HEAD`)).trim()
-  const target = head.startsWith('ref: ') ? head.slice('ref: '.length) : ''
-
-  return target.startsWith(`refs/remotes/${name}/`) ? target : null
+  return parseRemoteHead(await readText($, `${commonDir}/refs/remotes/${name}/HEAD`), name)
 }
 
 // Packing the refs leaves symbolic refs as loose files, so the remote heads read with no git call.
@@ -177,45 +103,28 @@ async function entryNames($: EngineInterface, dir: string): Promise<ReadonlySet<
   return new Set(entries.map(entry => entry.name))
 }
 
-// Git keeps a submodule's repository in `.git/modules`, or in `worktrees/<name>/modules` for a superproject's linked
-// worktree.
-function isSubmoduleDir(commonDir: string): boolean {
-  const parts = commonDir.split('/')
-
-  return parts.some((part, at) => part === 'modules' && (parts[at - 1] === '.git' || parts[at - 2] === 'worktrees'))
-}
-
-// A linked worktree's folder can have any name, so the folder that holds the shared git directory names the
-// repository. For a submodule that folder is `modules`, and the checkout's own folder names it.
+// The folder above a submodule's shared git directory is `modules`, so the checkout's own folder names it.
 async function localName(
   $: EngineInterface, cwd: string, timeoutMs: number, commonDir: string,
 ): Promise<string | null> {
   if (!isSubmoduleDir(commonDir)) {
-    const parts = commonDir.split('/')
-
-    return parts.length < 3 ? null : parts.at(-2) ?? null
+    return commonDirName(commonDir)
   }
   const top = await runGit($, cwd, timeoutMs, ['rev-parse', '--show-toplevel'])
 
-  return top === null ? null : lastName(resolvePath(cwd, top.trim()))
-}
-
-function stashCount(output: string | null): number {
-  const text = output?.trim() ?? ''
-
-  return /^\d+$/.test(text) ? Number(text) : 0
+  return top === null ? null : topLevelName(cwd, top)
 }
 
 type Outputs = { stash: string | null; status: string | null; sync: string | null }
 
 async function readGit(
-  $: EngineInterface, cwd: string, timeoutMs: number, dirs: Dirs, outputs: Outputs, remote: string | null,
+  $: EngineInterface, cwd: string, timeoutMs: number, dirs: GitDirs, outputs: Outputs, remote: string | null,
 ): Promise<GitFacts> {
   const status = outputs.status === null ? null : parseStatus(outputs.status)
   // A status that failed leaves the branch to the HEAD file, and to the ref store where a reftable repository keeps
   // only a placeholder in that file.
   const branch = status === null
-    ? (await headBranch($, dirs.gitDir)) ?? (await refsBranch($, cwd, timeoutMs))
+    ? parseHead(await readText($, `${dirs.gitDir}/HEAD`)) ?? (await refsBranch($, cwd, timeoutMs))
     : status.branch
   // With no status a conflict would read as a plain merge, so the index is asked for its unmerged paths.
   const hasUnmerged = status === null ? await hasUnmergedIndex($, cwd, timeoutMs) : status.hasUnmerged
@@ -234,7 +143,7 @@ async function readGit(
     isLinkedWorktree: dirs.gitDir !== dirs.commonDir,
     isOnDefaultBranch: branch !== null && isDefaultBranch(branch, heads),
     repoName: linked?.name ?? await localName($, cwd, timeoutMs, dirs.commonDir),
-    stash: stashCount(outputs.stash),
+    stash: outputs.stash === null ? 0 : parseStash(outputs.stash),
     state: detectState(hasUnmerged, markers),
     webUrl: linked?.webUrl ?? null,
   }
