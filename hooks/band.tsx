@@ -11,6 +11,7 @@ import { mergeUsage, staleAfterMs } from './usage.ts'
 import type { UsageView } from './usage.ts'
 
 type BandHook = MatchedHook<'ui.render', { readonly component: 'AbovePrompt' }>
+type ListHook = MatchedHook<'ui.render', { readonly component: 'AbovePromptList' }>
 
 // The engine keeps these cells at the right end of the band for its collapse control. The rule runs through them to
 // the edge of the band's column.
@@ -81,4 +82,13 @@ export async function renderBand(
       ))}
     </Box>
   )
+}
+
+// The engine stacks the rows of the band in the load order of the mods. The status line belongs next to the prompt,
+// so its row goes below the rows of the other mods.
+export function renderBandList($: EngineInterface, e: Parameters<ListHook>[1], next: Parameters<ListHook>[2]) {
+  const own = e.props.rows.filter(row => row.plugin === $.plugin.name)
+  const others = e.props.rows.filter(row => row.plugin !== $.plugin.name)
+
+  return next({ ...e, props: { ...e.props, rows: [...others, ...own] } })
 }

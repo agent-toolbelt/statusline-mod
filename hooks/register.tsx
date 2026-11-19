@@ -3,7 +3,7 @@ import type {
 } from 'claude-code'
 
 import type { EnvFacts, LiveWindow, RemoteLink, SessionFacts } from '../types/index.d.ts'
-import { renderBand } from './band.tsx'
+import { renderBand, renderBandList } from './band.tsx'
 import { refreshAgents, refreshPlace } from './collect.ts'
 import type { EnvVars } from './environment.ts'
 import { configPath, hasColor, hasTerminalLinks, homeDir, isCustomEndpoint } from './environment.ts'
@@ -282,5 +282,6 @@ export const register: Register = (on, userConfig) => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => renderBand($, e, next, options))
+  on('ui.render', { component: 'AbovePromptList' }, ($, e, next) => renderBandList($, e, next))
   on('ui.render', { component: 'AgentRow' }, ($, e, next) => renderAgentRow($, e, next, options))
 }

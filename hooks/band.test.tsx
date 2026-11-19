@@ -3,7 +3,7 @@ import type { Engine } from 'claude-code/testing'
 
 import type { HostOptions } from './testing.ts'
 import {
-  bandChips, drawBand, fakeHost, mountBand, runStep, spanColor, startSession, stepUsage,
+  bandChips, drawBand, fakeHost, mountBand, mountBandList, runStep, spanColor, startSession, stepUsage,
 } from './testing.ts'
 
 const TRANSCRIPT = '/projects/app/session.jsonl'
@@ -168,6 +168,21 @@ test('the band stands back for a survey', async ($, on) => {
   await startSession($, host)
 
   expect((await drawBand($, { hasSurvey: true })).map(element => element.text)).toEqual(['engine'])
+})
+
+test('the status line goes below the rows of the other mods', async ($, on) => {
+  // Stands for the engine's own stack, which draws the rows in the order that reaches it.
+  on('ui.render', { component: 'AbovePromptList' }, ($$, e) => {
+    const { Box } = $$.ui.resolve(e)
+
+    return <Box flexDirection="column">{e.props.rows.map(row => row.tree)}</Box>
+  })
+  const row = (plugin: string) => ({ plugin, tree: { children: [plugin], type: 'Text' as const } })
+  const ui = await mountBandList($, [row('first'), row('statusline-mod'), row('second')])
+  const texts = (await ui.findAll({ type: 'Text' })).map(element => element.text)
+  await ui.unmount()
+
+  expect(texts).toEqual(['first', 'second', 'statusline-mod'])
 })
 
 test('one failed read at the start still starts the tick', async ($, on) => {
