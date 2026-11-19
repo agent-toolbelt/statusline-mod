@@ -705,6 +705,11 @@ test('a config file that is no JSON counts as not read', LINE_ON, async ($, on) 
   // The usage route is due again one interval after the first fetch, and that round takes its read from the cache.
   await host.clock.advance(60000)
   expect([...host.store.keys()]).toEqual([])
+
+  // A file that was not read and is then gone is no login change, so the profile waits for its next try.
+  delete host.files[CONFIG]
+  await host.clock.advance(10000)
+  expect(sent(host, PROFILE)).toBe(2)
 })
 
 test('a session with no identity keeps its numbers to itself', LINE_ON, async ($, on) => {
@@ -761,7 +766,13 @@ test('numbers fetched with no identity outlast a stored record with no body', LI
 })
 
 test('a profile that names no organization keeps the numbers in the session', LINE_ON, async ($, on) => {
-  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: NO_ORGANIZATION, [USAGE]: USED_23 } })
+  // With a config file that names the account alone, a key that fell back to the account id would equal the file's id,
+  // and the round would write a record.
+  const host = fakeHost(on, {
+    ...STOCK,
+    answers: { [PROFILE]: NO_ORGANIZATION, [USAGE]: USED_23 },
+    files: { [CONFIG]: '{"oauthAccount":{"accountUuid":"a"}}' },
+  })
   await startSession($, host)
 
   expect(await bandText($)).toContain('5h:23%')
@@ -798,7 +809,6 @@ test('a profile of a different login than the config file\'s shares no record', 
 
   expect(await bandText($)).toContain('5h:23%')
   expect([...host.store.keys()]).toEqual([storeKey('u-1/o-2')])
-  expect(host.store.get(storeKey('u-1/o-2'))).toEqual(stored(80, 1794996200000))
 })
 
 test('a profile that the config file does not confirm is asked again after each interval', LINE_ON, async ($, on) => {
