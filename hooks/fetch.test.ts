@@ -21,6 +21,14 @@ const ACCOUNT_B = {
   text: '{"account":{"uuid":"b","email":"b@example.com","has_claude_max":true},' +
     '"organization":{"rate_limit_tier":"default_claude_max_20x"}}',
 }
+const ORGANIZATION_1 = {
+  status: 200,
+  text: '{"account":{"uuid":"u-1","email":"u@example.com","has_claude_max":true},"organization":{"uuid":"o-1"}}',
+}
+const ORGANIZATION_2 = {
+  status: 200,
+  text: '{"account":{"uuid":"u-1","email":"u@example.com","has_claude_max":true},"organization":{"uuid":"o-2"}}',
+}
 const USED_23 = { status: 200, text: '{"five_hour":{"utilization":23}}' }
 
 // A session on the stock login of the account `a`.
@@ -200,6 +208,32 @@ test('a profile that names a second account drops the first one\'s numbers', LIN
   const during = await bandText($)
   expect(during).toContain('b@example.com')
   expect(during).not.toContain('5h:23%')
+  await host.clock.advance(5000)
+})
+
+test('two organizations of one account keep two records', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: ORGANIZATION_2, [USAGE]: USED_23 } })
+  host.store.set(storeKey('u-1/o-1'), stored(80, 1794996200000))
+  await startSession($, host)
+
+  expect(await bandText($)).toContain('5h:23%')
+  expect(host.store.get(storeKey('u-1/o-1'))).toEqual(stored(80, 1794996200000))
+  expect(host.store.get(storeKey('u-1/o-2'))).toMatchObject({ body: { session: { percent: 23 } } })
+})
+
+test('a login to a different organization of the account drops the numbers', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, {
+    ...STOCK,
+    answers: { [PROFILE]: ORGANIZATION_1, [USAGE]: USED_23 },
+    files: { [CONFIG]: '{"oauthAccount":{"accountUuid":"u-1","organizationUuid":"o-1"}}' },
+  })
+  await startSession($, host)
+  expect(await bandText($)).toContain('5h:23%')
+
+  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"u-1","organizationUuid":"o-2"}}'
+  host.answers[PROFILE] = { ...ORGANIZATION_2, delayMs: 5000 }
+  await host.clock.advance(10000)
+  expect(await bandText($)).not.toContain('5h:23%')
   await host.clock.advance(5000)
 })
 

@@ -114,9 +114,12 @@ test('the Fable window is the scoped weekly limit of that model', () => {
   expect(parseUsage({ limits })?.fable).toEqual({ percent: 40, resetsAt: null })
 })
 
-test('the identity\'s key is the account id, then the email', () => {
-  expect(parseProfile({ account: { email: 'A@Example.com', uuid: 'u-1' } })?.key).toBe('u-1')
+test('the identity\'s key is the account id, then the email, with the organization', () => {
+  const account = { email: 'A@Example.com', uuid: 'u-1' }
+
+  expect(parseProfile({ account })?.key).toBe('u-1')
   expect(parseProfile({ account: { email: 'A@Example.com' } })?.key).toBe('a@example.com')
+  expect(parseProfile({ account, organization: { uuid: 'o-1' } })?.key).toBe('u-1/o-1')
   expect(parseProfile({ account: { uuid: 'u-1' } })).toBeNull()
 })
 

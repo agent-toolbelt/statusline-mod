@@ -32,15 +32,22 @@ function parseJson(text: string): unknown {
   }
 }
 
-// The file holds much more of the person's data, and only the account id may leave here, as a sign of a login switch.
+function nonEmptyText(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null
+}
+
+// The file holds much more of the person's data, an API key among it, and only the two ids may leave here, as a sign
+// of a login switch. A login to a second organization of the same account changes the organization id alone.
 async function readLoginId($: EngineInterface, configPath: string | null): Promise<string | null> {
   if (configPath === null) {
     return null
   }
   const text = await $.fs.read(configPath).catch(() => null)
-  const id = text === null ? undefined : field(field(parseJson(text), 'oauthAccount'), 'accountUuid')
+  const login = text === null ? undefined : field(parseJson(text), 'oauthAccount')
+  const accountId = nonEmptyText(field(login, 'accountUuid'))
+  const organizationId = nonEmptyText(field(login, 'organizationUuid'))
 
-  return typeof id === 'string' && id !== '' ? id : null
+  return accountId === null || organizationId === null ? accountId : `${accountId}/${organizationId}`
 }
 
 // A request that carries the handle goes to api.anthropic.com alone, so each call spells its address as a literal.

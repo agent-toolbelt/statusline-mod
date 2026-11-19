@@ -112,10 +112,16 @@ export function parseProfile(body: unknown): Identity | null {
     return null
   }
   const uuid = text(account['uuid'])
+  const accountKey = uuid !== null && uuid !== '' ? uuid : email?.toLowerCase() ?? null
+  const organizationId = text(organization['uuid'])
 
   return {
     email,
-    key: uuid !== null && uuid !== '' ? uuid : email?.toLowerCase() ?? null,
+    // The usage route answers for the organization of the credential, so one account in two organizations needs a key
+    // for each.
+    key: accountKey === null || organizationId === null || organizationId === ''
+      ? accountKey
+      : `${accountKey}/${organizationId}`,
     plan,
     tier: text(organization['rate_limit_tier']),
   }
