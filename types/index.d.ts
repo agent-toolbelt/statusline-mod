@@ -80,6 +80,7 @@ declare module 'claude-code' {
     'statusline-mod': {
       env: EnvFacts
       now: number
+      place: PlaceFacts | null
       session: SessionFacts
     }
   }

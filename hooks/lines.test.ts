@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import type { SessionFacts } from '../types/index.d.ts'
-import { composeLine, SESSION_DROP, sessionChips } from './lines.ts'
+import type { GitFacts, PlaceFacts, SessionFacts } from '../types/index.d.ts'
+import { composeLine, PLACE_DROP, placeChips, SESSION_DROP, sessionChips } from './lines.ts'
 import type { Chip, Color } from './palette.ts'
 import { EMPTY_SESSION } from './state.ts'
 
@@ -9,8 +9,33 @@ function facts(known: Partial<SessionFacts>): SessionFacts {
   return { ...EMPTY_SESSION, ...known }
 }
 
+function gitFacts(known: Partial<GitFacts>): GitFacts {
+  return {
+    ahead: 0,
+    behind: 0,
+    branch: null,
+    commonDir: null,
+    filesAdded: 0,
+    filesChanged: 0,
+    filesRemoved: 0,
+    isLinkedWorktree: false,
+    isOnDefaultBranch: false,
+    repoName: null,
+    stash: 0,
+    state: null,
+    webUrl: null,
+    ...known,
+  }
+}
+
+const OUTSIDE: PlaceFacts = { cwd: '/home/u/projects/app', git: null, isMissing: false, remote: null }
+
 function textOf(chips: readonly Chip[], name: string): string | undefined {
   return chips.find(chip => chip.name === name)?.spans.map(part => part.text).join('')
+}
+
+function colorsOf(chips: readonly Chip[], name: string): (Color | null)[] {
+  return [...new Set(chips.find(chip => chip.name === name)?.spans.map(part => part.color))]
 }
 
 function ageColor(cacheTtlMs: number | null, age: number): Color | null | undefined {
@@ -77,4 +102,43 @@ test('a hidden chip leaves before the fit', () => {
 
   expect(composeLine(chips, new Set(['model']), 49, SESSION_DROP).map(chip => chip.name))
     .toEqual(['context_tokens', 'cache', 'cache_age', 'effort'])
+})
+
+test('the cwd chip shows outside a repository alone', () => {
+  const inside = { ...OUTSIDE, git: gitFacts({ branch: 'feat/x', repoName: 'app' }) }
+
+  expect(textOf(placeChips(OUTSIDE, '/home/u', false), 'cwd')).toBe('⌂ ~/projects/app')
+  expect(textOf(placeChips(inside, '/home/u', false), 'cwd')).toBeUndefined()
+})
+
+test('the place line drops in its order', () => {
+  const git = gitFacts({
+    ahead: 1,
+    behind: 2,
+    branch: 'feat/x',
+    filesAdded: 2,
+    filesChanged: 3,
+    filesRemoved: 1,
+    isLinkedWorktree: true,
+    repoName: 'app',
+    stash: 1,
+    state: 'rebase',
+  })
+  // `⎇ app/feat/x │ +2 -1 ~3 │ stash:1 │ sync:+1/-2 │ rebase │ gwt` is 61 cells.
+  const chips = placeChips({ ...OUTSIDE, git }, null, false)
+
+  expect(composeLine(chips, new Set(), 60, PLACE_DROP).map(chip => chip.name))
+    .toEqual(['branch', 'git_files', 'git_stash', 'git_sync', 'git_state'])
+})
+
+test('a missing directory shows its identity in red and no count', () => {
+  const git = gitFacts({ branch: 'feat/x', filesAdded: 2, repoName: 'app' })
+  const gone = placeChips({ ...OUTSIDE, git, isMissing: true }, '/home/u', false)
+  const bare = placeChips({ ...OUTSIDE, isMissing: true }, '/home/u', false)
+
+  expect(textOf(gone, 'branch')).toBe('⎇ app/feat/x')
+  expect(colorsOf(gone, 'branch')).toEqual(['red'])
+  expect(textOf(gone, 'git_files')).toBeUndefined()
+  expect(textOf(bare, 'cwd')).toBe('⌂ ~/projects/app')
+  expect(colorsOf(bare, 'cwd')).toEqual(['red'])
 })

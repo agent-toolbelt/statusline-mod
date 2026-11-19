@@ -1,6 +1,6 @@
-import type { SessionFacts } from '../types/index.d.ts'
+import type { GitFacts, PlaceFacts, SessionFacts } from '../types/index.d.ts'
 import { fitLine } from './fit.ts'
-import { formatDuration, formatTokens, modelLabel } from './format.ts'
+import { displayPath, formatDuration, formatTokens, modelLabel } from './format.ts'
 import type { Chip, Color } from './palette.ts'
 import { fillColor, span } from './palette.ts'
 
@@ -90,6 +90,73 @@ function effortChip(facts: SessionFacts): Chip | null {
 export function sessionChips(facts: SessionFacts, now: number): Chip[] {
   return [contextChip(facts), cacheChip(facts), ageChip(facts, now), modelChip(facts), effortChip(facts)]
     .filter(chip => chip !== null)
+}
+
+export const PLACE_DROP: readonly string[] = ['git_worktree', 'git_stash', 'git_sync', 'git_state', 'git_files']
+
+function cwdChip(cwd: string, home: string | null, color: Color): Chip {
+  return { name: 'cwd', spans: [span(`⌂ ${displayPath(cwd, home)}`, color)] }
+}
+
+function branchChip(git: GitFacts, branch: string, isMissing: boolean, href: string | undefined): Chip {
+  const color: Color = isMissing ? 'red' : git.isOnDefaultBranch ? 'green' : 'magenta'
+  const spans = git.repoName === null
+    ? [span(`⎇ ${branch}`, color, false, href)]
+    : [span(`⎇ ${git.repoName}`, isMissing ? 'red' : 'cyan', false, href), span(`/${branch}`, color, false, href)]
+
+  return { name: 'branch', spans }
+}
+
+function filesChip(git: GitFacts): Chip | null {
+  const counts = [
+    git.filesAdded > 0 ? span(`+${git.filesAdded}`, 'green') : null,
+    git.filesRemoved > 0 ? span(`-${git.filesRemoved}`, 'red') : null,
+    git.filesChanged > 0 ? span(`~${git.filesChanged}`, 'amber') : null,
+  ].filter(count => count !== null)
+  const spans = counts.flatMap((count, at) => (at === 0 ? [count] : [span(' '), count]))
+
+  return spans.length === 0 ? null : { name: 'git_files', spans }
+}
+
+function stashChip(git: GitFacts): Chip | null {
+  return git.stash > 0 ? { name: 'git_stash', spans: [span(`stash:${git.stash}`, 'amber')] } : null
+}
+
+function syncChip(git: GitFacts): Chip | null {
+  const sides = [git.ahead > 0 ? `+${git.ahead}` : null, git.behind > 0 ? `-${git.behind}` : null]
+    .filter(side => side !== null)
+
+  return sides.length === 0 ? null : { name: 'git_sync', spans: [span(`sync:${sides.join('/')}`, 'comment')] }
+}
+
+function stateChip(git: GitFacts): Chip | null {
+  const { state } = git
+  const color: Color = state === 'conflict' ? 'red' : 'amber'
+
+  return state === null ? null : { name: 'git_state', spans: [span(state, color, true)] }
+}
+
+function worktreeChip(git: GitFacts): Chip | null {
+  return git.isLinkedWorktree ? { name: 'git_worktree', spans: [span('gwt', 'amber')] } : null
+}
+
+export function placeChips(place: PlaceFacts | null, home: string | null, hasLinks: boolean): Chip[] {
+  if (place === null) {
+    return []
+  }
+  const { git, isMissing } = place
+  const branch = git?.branch ?? null
+  if (git === null || branch === null) {
+    return [cwdChip(place.cwd, home, isMissing ? 'red' : 'cyan')]
+  }
+  // The counts and the state of a removed directory went with its files, so its identity alone stays, in red.
+  if (isMissing) {
+    return [branchChip(git, branch, true, undefined)]
+  }
+  const href = hasLinks && git.webUrl !== null ? git.webUrl : undefined
+
+  return [branchChip(git, branch, false, href), filesChip(git), stashChip(git), syncChip(git), stateChip(git),
+    worktreeChip(git)].filter(chip => chip !== null)
 }
 
 export function composeLine(

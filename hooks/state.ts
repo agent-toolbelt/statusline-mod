@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { EnvFacts, SessionFacts } from '../types/index.d.ts'
+import type { EnvFacts, PlaceFacts, SessionFacts } from '../types/index.d.ts'
 
 export const EMPTY_SESSION: SessionFacts = {
   cacheCreation: null,
@@ -31,10 +31,19 @@ const EMPTY_ENV: EnvFacts = {
 // write of the state goes through this file.
 const env = atom({ plugin: 'statusline-mod', key: 'env' } as const, EMPTY_ENV)
 const now = atom({ plugin: 'statusline-mod', key: 'now' } as const, 0)
+const place = atom({ plugin: 'statusline-mod', key: 'place' } as const, null)
 const session = atom({ plugin: 'statusline-mod', key: 'session' } as const, EMPTY_SESSION)
+
+export async function readEnv($: EngineInterface): Promise<EnvFacts> {
+  return read($, env)
+}
 
 export async function readNow($: EngineInterface): Promise<number> {
   return read($, now)
+}
+
+export async function readPlace($: EngineInterface): Promise<PlaceFacts | null> {
+  return read($, place)
 }
 
 export async function readSession($: EngineInterface): Promise<SessionFacts> {
