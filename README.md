@@ -293,7 +293,7 @@ nothing, and in the next round, 10 seconds later, it reads the file again.
 The mod compares the kind of the session's credential (an API key, none or a subscription login), and on a subscription
 login the two ids, with those of the round before. A file that the mod could read in the round before and cannot read
 now counts as a difference, also where that file named no account. On a difference the mod takes the login for changed
-and starts over: it drops the identity and the figures it holds, and the round goes on like the first round of a
+and starts over: it drops the email, the plan and the figures it holds, and the round goes on like the first round of a
 session. Where the login before was a subscription login, the mod also drops the two windows that the client measured
 for it, so that line 3 shows the fetched windows of a new subscription login until the client reports its own again. The
 mod drops the fetched figures and the two windows in the same way where the two ids did not change and the hourly
@@ -333,15 +333,15 @@ holds no good answer of it, line 3 ends with the chip `usage_error`, which "Line
 the mod has a good answer of neither route, line 3 shows the two windows that the client reports. Where the client
 reports none, the line shows that chip alone after a failure, and it stays hidden before the first one.
 
-**The session state.** With the usage line on, the mod's part of the client's session state holds the present backoffs,
-the kind of the credential, the plan, the rate limit tier, the times of the fetches and of the next tries, and the usage
-figures. While a route fails, the state also holds the status of that route's last failed request. It holds a count as
-well, which the mod raises each time it starts over and with each good answer of the profile route. The mod uses the
-count to tell which state its memory describes, and the count names no account. The state holds no email and no id of an
-account or an organization. Each other installed mod can read the session state. A mod that hooks the client's file
-reads still sees the text of the config file when this mod reads it, and a mod that hooks the rows of the band sees the
-email that the band draws. The address of the `origin` remote can carry a user and a token, so of that remote the state
-holds the repository's name and its web address alone.
+**The session state.** With the usage line on, the mod's part of the client's session state holds the kind of the
+credential, the plan, the present backoffs, the rate limit tier, the times of the fetches and of the next tries, and the
+usage figures. While a route fails, the state also holds the status of that route's last failed request. It holds a
+count as well, which the mod raises each time it starts over and with each good answer of the profile route. The mod
+uses the count to tell which state its memory describes, and the count names no account. The state holds no email and no
+id of an account or an organization. Each other installed mod can read the session state. A mod that hooks the client's
+file reads still sees the text of the config file when this mod reads it, and a mod that hooks the rows of the band sees
+the email that the band draws. The address of the `origin` remote can carry a user and a token, so of that remote the
+state holds the repository's name and its web address alone.
 
 The email that line 3 shows stays in the mod's memory, which a reload of the mod empties while the state stays. After a
 reload the mod therefore starts over, and line 3 shows nothing that the mod fetched until the profile request that
@@ -425,9 +425,9 @@ time, and the next read starts within 10 seconds. The mod also asks for a read w
 that fall inside the 2 seconds, the mod asks for one more read when the 2 seconds are over. A read can wait behind one
 under way and takes the time of its `git` calls, so the counts can follow a change later than that. For a turn end or a
 tool call of an agent the mod asks for a read only where the agent's directory is the session's directory. A change that
-an agent in a different directory makes there shows with a later read, and the next read of the timer starts within 10
-seconds. Without `git` on the path the line still shows the repository and the branch, which the mod then reads from the
-files of the git directory.
+an agent in a different directory makes in the session's directory shows with a later read, and the next read of the
+timer starts within 10 seconds. Without `git` on the path the line still shows the repository and the branch, which the
+mod then reads from the files of the git directory.
 
 **Links.** With the option `links` on, `branch` is a link to the repository's web page, `https://<host>/<owner>/<name>`
 from the `origin` remote, on a terminal that draws hyperlinks. The mod looks at `FORCE_HYPERLINK` first: with `0` or
