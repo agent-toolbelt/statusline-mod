@@ -42,9 +42,11 @@ function hasLoginChanged(earlier: LoginRead, read: LoginRead): boolean {
 
 // The client fills the two ids of its config file from `account.uuid` and `organization.uuid` of its own profile
 // answer (read in the code of client 2.1.328), so for the login on the disk the profile's key and the file's id are the
-// same text.
-function confirmedKey(key: string | null, read: LoginRead): string | null {
-  return key === read.id ? key : null
+// same text. The mod learns of a change of the session's login from these ids, and a key that the file's id does not
+// confirm names a login whose change the file would not show. The session shares nothing under such a key, as under a
+// profile that names none, and asks for its profile again after one interval.
+function confirmedKey(held: LoginMemory): string | null {
+  return held.key === held.read.id ? held.key : null
 }
 
 // Built apart from the request, so the timer's closure holds no handle.
@@ -100,11 +102,11 @@ export async function dropMeasured($: EngineInterface): Promise<void> {
 // comes before the state's write, so a write that does not land leaves a memory that describes no state.
 async function askProfile(
   $: EngineInterface, facts: UsageFacts, held: LoginMemory, handle: string, intervalMs: number,
-): Promise<UsageFacts> {
+): Promise<{ facts: UsageFacts; held: LoginMemory }> {
   const now = await $.clock.now()
   const { profile } = facts
   if (!isDue(profile.nextAt, now, ONE_HOUR)) {
-    return facts
+    return { facts, held }
   }
   const answer = await send($, 'profile', handle)
   const answeredAt = await $.clock.now()
@@ -116,14 +118,14 @@ async function askProfile(
     }
     await writeUsage($, failed)
 
-    return failed
+    return { facts: failed, held }
   }
   const isSecondLogin = profile.fetchedAt !== null && (held.key !== parsed.key || held.email !== parsed.email)
-  // A key that the file's id does not confirm names a login that the mod cannot tell from the one on the disk, so the
-  // session shares nothing under it and asks for its profile again after one interval. One hour caps that life, so
-  // such an answer lives no longer than one that the file confirms.
-  const lifeMs = confirmedKey(parsed.key, held.read) === null ? Math.min(intervalMs, ONE_HOUR) : ONE_HOUR
   const generation = facts.generation + 1
+  const learned: LoginMemory = { ...held, email: parsed.email, generation, key: parsed.key }
+  // One hour caps the interval, so an answer whose key the config file does not confirm lives no longer than one that
+  // it confirms.
+  const lifeMs = confirmedKey(learned) === null ? Math.min(intervalMs, ONE_HOUR) : ONE_HOUR
   const next: UsageFacts = {
     ...facts,
     generation,
@@ -135,10 +137,10 @@ async function askProfile(
   if (isSecondLogin) {
     await dropMeasured($)
   }
-  memory = { ...held, email: parsed.email, generation, key: parsed.key }
+  memory = learned
   await writeUsage($, next)
 
-  return next
+  return { facts: next, held: learned }
 }
 
 // The band shows the last good numbers through an outage, and the time of their fetch lets them turn stale on their
@@ -161,42 +163,50 @@ function settled(
   }
 }
 
-// The sessions of one account in one organization share the record in the store. Before its request a session writes a
-// claim there, a next try one minute ahead, and a second session that reads the claim sends no request of its own. The
-// store has no write that tests the value first, so two sessions that find the record due at the same moment can both
-// ask. A key that the config file's id does not confirm names a login that the mod cannot tell from the one on the
-// disk, so the session shares nothing under it and asks for its profile again after one interval. The round passes
-// null in place of such a key, as it does for a profile that names none, and the session keeps its numbers in its own
-// state.
-async function askUsage(
-  $: EngineInterface, facts: UsageFacts, handle: string, intervalMs: number, key: string | null,
-): Promise<void> {
-  const now = await $.clock.now()
-  const address = key === null ? null : storeKey(key)
-  const shared = address === null ? null : readRecord(await $.store.get(address))
-  // The store has no usable record for numbers that this session fetched before it had a key. Without them the first
-  // round with a key would ask before its time, and a failed answer would leave the line with no figures. Beside a
-  // stored record with no body they stay as well, under that record's schedule.
-  const record = shared === null ? facts.usage : keepOwnBody(shared, facts.usage)
-  if (!isDue(record?.nextAt ?? null, now, Math.max(intervalMs, ONE_HOUR))) {
-    if (address !== null) {
-      await writeUsage($, { ...facts, usage: record })
-    }
-    return
-  }
-  // While the request is under way the claim stands in the state, in a second session's or in this one's where it has
-  // no key, so it keeps the failure that the band draws. Figures that this session fetched with no confirmed key can
-  // come from a login that the mod could not name, so no figure of its own record enters the store: a claim there
-  // keeps the stored record's fields, and a failed request writes the stored body and fetch time beside its schedule.
-  const source = address === null ? record : shared
-  const claim: UsageRecord = {
+// While the request is under way the claim stands in the state, in a second session's or in this one's where it has
+// no confirmed key, so it keeps the failure that the band draws.
+function claimOf(source: UsageRecord | null, now: number): UsageRecord {
+  return {
     backoffMs: source?.backoffMs ?? null,
     body: source?.body ?? null,
     failure: source?.failure ?? null,
     fetchedAt: source?.fetchedAt ?? null,
     nextAt: now + CLAIM_MS,
   }
-  await (address === null ? writeUsage($, { ...facts, usage: claim }) : $.store.set(address, claim))
+}
+
+async function askOwnUsage($: EngineInterface, facts: UsageFacts, handle: string, intervalMs: number): Promise<void> {
+  const now = await $.clock.now()
+  if (!isDue(facts.usage?.nextAt ?? null, now, Math.max(intervalMs, ONE_HOUR))) {
+    return
+  }
+  await writeUsage($, { ...facts, usage: claimOf(facts.usage, now) })
+  const answer = await send($, 'usage', handle)
+  const answeredAt = await $.clock.now()
+  await writeUsage($, { ...facts, usage: settled(facts.usage, answer, now, answeredAt, intervalMs) })
+}
+
+// The sessions of one account in one organization share the record in the store. Before its request a session writes a
+// claim there, a next try one minute ahead, and a second session that reads the claim sends no request of its own. The
+// store has no write that tests the value first, so two sessions that find the record due at the same moment can both
+// ask.
+async function askSharedUsage(
+  $: EngineInterface, facts: UsageFacts, handle: string, intervalMs: number, address: string,
+): Promise<void> {
+  const now = await $.clock.now()
+  const shared = readRecord(await $.store.get(address))
+  // The store has no usable record for numbers that this session fetched before it had a key. Without them the first
+  // round with a key would ask before its time, and a failed answer would leave the line with no figures. Beside a
+  // stored record with no body they stay as well, under that record's schedule.
+  const record = shared === null ? facts.usage : keepOwnBody(shared, facts.usage)
+  if (!isDue(record?.nextAt ?? null, now, Math.max(intervalMs, ONE_HOUR))) {
+    await writeUsage($, { ...facts, usage: record })
+    return
+  }
+  // Figures that this session fetched with no confirmed key can come from a login that the mod could not name, so
+  // neither the claim nor a failed request carries a figure of its own record into the store.
+  const claim = claimOf(shared, now)
+  await $.store.set(address, claim)
   const answer = await send($, 'usage', handle)
   const answeredAt = await $.clock.now()
   const own = settled(record, answer, now, answeredAt, intervalMs)
@@ -205,12 +215,18 @@ async function askUsage(
   // them wins: a failed request must not write over a good answer. The claim of this session can show a time after
   // `now` too: it keeps the fetch time of the record that it found in the store, which lies after `now` where the
   // machine's clock has moved backwards. A time equal to the claim's is thus no second session's fetch.
-  const latest = address === null ? null : readRecord(await $.store.get(address))
+  const latest = readRecord(await $.store.get(address))
   const isNewer = latest !== null && latest.fetchedAt !== null && latest.fetchedAt !== claim.fetchedAt &&
     (latest.fetchedAt > now || own.failure !== null)
   const final = isNewer ? latest : own
-  if (address !== null && !isNewer) {
-    await $.store.set(address, own.failure === null ? own : { ...own, body: claim.body, fetchedAt: claim.fetchedAt })
+  if (!isNewer) {
+    await $.store.set(address, own.failure === null ? own : {
+      backoffMs: own.backoffMs,
+      body: claim.body,
+      failure: own.failure,
+      fetchedAt: claim.fetchedAt,
+      nextAt: own.nextAt,
+    })
   }
   await writeUsage($, { ...facts, usage: final })
 }
@@ -283,8 +299,13 @@ async function runRound($: EngineInterface, options: Options, env: EnvFacts): Pr
     held = { ...described, read: login }
     memory = held
   }
-  current = await askProfile($, current, held, authorization.handle, intervalMs)
-  await askUsage($, current, authorization.handle, intervalMs, confirmedKey(memory?.key ?? null, login))
+  const profiled = await askProfile($, current, held, authorization.handle, intervalMs)
+  const key = confirmedKey(profiled.held)
+  if (key === null) {
+    await askOwnUsage($, profiled.facts, authorization.handle, intervalMs)
+  } else {
+    await askSharedUsage($, profiled.facts, authorization.handle, intervalMs, storeKey(key))
+  }
 }
 
 // The state's copy of the environment outlives a reload of the mod, and it is an earlier start's where this start's
