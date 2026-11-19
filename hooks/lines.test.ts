@@ -131,6 +131,13 @@ test('the place line drops in its order', () => {
     .toEqual(['branch', 'git_files', 'git_stash', 'git_sync', 'git_state'])
 })
 
+test('a repository with no readable branch keeps its other chips', () => {
+  const chips = placeChips({ ...OUTSIDE, git: gitFacts({ stash: 1, state: 'merge' }) }, '/home/u', false)
+
+  expect(chips.map(chip => chip.spans.map(part => part.text).join('')))
+    .toEqual(['⌂ ~/projects/app', 'stash:1', 'merge'])
+})
+
 test('a missing directory shows its identity in red and no count', () => {
   const git = gitFacts({ branch: 'feat/x', filesAdded: 2, repoName: 'app' })
   const gone = placeChips({ ...OUTSIDE, git, isMissing: true }, '/home/u', false)

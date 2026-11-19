@@ -144,19 +144,21 @@ export function placeChips(place: PlaceFacts | null, home: string | null, hasLin
   if (place === null) {
     return []
   }
-  const { git, isMissing } = place
+  const { cwd, git, isMissing } = place
   const branch = git?.branch ?? null
-  if (git === null || branch === null) {
-    return [cwdChip(place.cwd, home, isMissing ? 'red' : 'cyan')]
-  }
   // The counts and the state of a removed directory went with its files, so its identity alone stays, in red.
   if (isMissing) {
-    return [branchChip(git, branch, true, undefined)]
+    return [git === null || branch === null ? cwdChip(cwd, home, 'red') : branchChip(git, branch, true, undefined)]
   }
+  if (git === null) {
+    return [cwdChip(cwd, home, 'cyan')]
+  }
+  // Each chip after the identity comes from a read of its own, so a branch that could not be read hides none of them.
   const href = hasLinks && git.webUrl !== null ? git.webUrl : undefined
+  const identity = branch === null ? cwdChip(cwd, home, 'cyan') : branchChip(git, branch, false, href)
 
-  return [branchChip(git, branch, false, href), filesChip(git), stashChip(git), syncChip(git), stateChip(git),
-    worktreeChip(git)].filter(chip => chip !== null)
+  return [identity, filesChip(git), stashChip(git), syncChip(git), stateChip(git), worktreeChip(git)]
+    .filter(chip => chip !== null)
 }
 
 export function composeLine(
