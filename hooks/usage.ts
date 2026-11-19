@@ -143,8 +143,8 @@ export function nextBackoffMs(earlier: number | null): number {
 // The form RFC 9110 has servers send. A looser parse would read a stray text as a date.
 const HTTP_DATE = /^[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/
 
-// The date is the server's and `now` is this machine's. A date that `now` has reached leaves no wait to count down:
-// the two clocks disagree, or the answer was long on its way. null hands the choice to the backoff.
+// A date gives a wait only while it lies after `now`. The server wrote it by its own clock and the answer may have
+// been slow, so it can lie at or behind this machine's time. It then gives null, and the backoff sets the wait.
 function dateWait(header: string, now: number): number | null {
   const at = HTTP_DATE.test(header) ? Date.parse(header) : NaN
 
@@ -159,7 +159,9 @@ export function retryAfterMs(header: string | null, now: number): number | null 
   return wait === null ? null : Math.min(Math.max(wait, SHORTEST_WAIT), LONGEST_WAIT)
 }
 
-// Setting the clock back leaves a stored time far ahead, and the route would wait until the clock caught up.
+// No wait that a round books is longer than `maxAheadMs`. A next try farther ahead than that was booked under a
+// clock that has moved backwards since. Held to, it would stop the route until the clock caught up, so it counts as
+// due.
 export function isDue(nextAt: number | null, now: number, maxAheadMs: number): boolean {
   return nextAt === null || nextAt <= now || nextAt - now > maxAheadMs
 }
@@ -218,7 +220,8 @@ export function mergeUsage(
 ): UsageView {
   const body = record?.body ?? null
   const fetchedAt = record?.fetchedAt ?? null
-  // Numbers stamped at a time the clock has not reached have no age to measure, so they read as stale.
+  // A fetch time later than `now` gives a negative age, and a negative age would pass for fresh however old the
+  // numbers are. So they read as stale.
   const isStale = fetchedAt === null || fetchedAt > now || now - fetchedAt > staleAfter
   const spend = body === null || body.isSpendOff || body.spend === null || fetchedAt === null
     ? null

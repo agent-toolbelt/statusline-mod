@@ -124,10 +124,12 @@ function settled(
   }
 }
 
-// The sessions of one account share the record in the store, and the write of the next try before the request keeps a
-// second session from sending its own. A session with no identity cannot tell whose numbers it holds, so it keeps
-// them in its own state. So does a round that could not read the config file: it would not see a login change, and
-// a second account's numbers would land under the first account's key.
+// The sessions of one account share the record in the store. Before its request a session writes a claim there, a
+// next try one minute ahead, and a second session that reads the claim sends no request of its own. The store has no
+// write that tests the value first, so two sessions that find the record due at the same moment can both ask. A
+// session with no key cannot tell whose numbers it holds, so it keeps them in its own state. So does a round that
+// could not read the config file: it would not see a login change, and a second account's numbers would land under
+// the first account's key.
 async function askUsage(
   $: EngineInterface, facts: UsageFacts, handle: string, intervalMs: number, isLoginRead: boolean,
 ): Promise<void> {
@@ -153,8 +155,10 @@ async function askUsage(
   await (address === null ? writeUsage($, { ...facts, usage: claim }) : $.store.set(address, claim))
   const answer = await send($, 'usage', handle)
   const answeredAt = await $.clock.now()
-  // A second session that fetched while this answer was on its way holds the newer numbers. The claim carries the time
-  // of the last fetch, which is ahead of the clock once the clock is set back, and it is no second session's fetch.
+  // A stored fetch time after this request's start marks numbers that a second session fetched while the answer was
+  // on its way, and those are the newer ones. The claim of this session can show such a time too: it keeps the time
+  // of the fetch before it, which lies after `now` where the machine's clock has moved backwards. A time equal to
+  // the claim's is thus no second session's fetch.
   const latest = address === null ? null : readRecord(await $.store.get(address))
   const isNewer = latest !== null && latest.fetchedAt !== null && latest.fetchedAt > now &&
     latest.fetchedAt !== claim.fetchedAt

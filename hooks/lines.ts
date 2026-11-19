@@ -196,8 +196,9 @@ export const USAGE_GLYPH: Span = span('⌁ ', 'comment')
 
 const ACCOUNT_LENGTH = 32
 
-// The windows matter more than the address, so the address gives way at 32 characters. Each chip takes a separator,
-// so a chip must draw something.
+// The usage line is there for the windows, and a long email would push them out of a narrow band, so the chip keeps
+// the first 32 characters. An email with nothing to draw gets no chip, because a chip of no width still takes a
+// separator.
 function accountChip(email: string | null): Chip | null {
   const label = span([...(email?.trim() ?? '')].slice(0, ACCOUNT_LENGTH).join(''), 'magenta')
 

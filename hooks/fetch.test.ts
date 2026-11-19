@@ -450,7 +450,7 @@ test('a newer stored answer wins over this session\'s late one', LINE_ON, async 
 
 test('a clock that went back does not discard this session\'s answers', LINE_ON, async ($, on) => {
   const host = fakeHost(on, STOCK)
-  // Fetched three hours ahead of the clock, before the clock was set back.
+  // The stored fetch time lies three hours after the present, as it does once the machine's time has moved backwards.
   host.store.set(storeKey('a/o-a'), stored(80, 1795007000000))
   await startSession($, host)
 
