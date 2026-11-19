@@ -1,7 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { EnvFacts, PlaceFacts, SessionFacts } from '../types/index.d.ts'
+import type { EnvFacts, PlaceFacts, SessionFacts, UsageFacts } from '../types/index.d.ts'
+import { EMPTY_USAGE } from './usage.ts'
 
 export const EMPTY_SESSION: SessionFacts = {
   cacheCreation: null,
@@ -33,6 +34,7 @@ const env = atom({ plugin: 'statusline-mod', key: 'env' } as const, EMPTY_ENV)
 const now = atom({ plugin: 'statusline-mod', key: 'now' } as const, 0)
 const place = atom({ plugin: 'statusline-mod', key: 'place' } as const, null)
 const session = atom({ plugin: 'statusline-mod', key: 'session' } as const, EMPTY_SESSION)
+const usage = atom({ plugin: 'statusline-mod', key: 'usage' } as const, EMPTY_USAGE)
 
 export async function readEnv($: EngineInterface): Promise<EnvFacts> {
   return read($, env)
@@ -50,6 +52,10 @@ export async function readSession($: EngineInterface): Promise<SessionFacts> {
   return read($, session)
 }
 
+export async function readUsage($: EngineInterface): Promise<UsageFacts> {
+  return read($, usage)
+}
+
 export async function updateSession($: EngineInterface, change: (facts: SessionFacts) => SessionFacts): Promise<void> {
   await update($, session, change)
 }
@@ -64,4 +70,8 @@ export async function writeNow($: EngineInterface, time: number): Promise<void> 
 
 export async function writePlace($: EngineInterface, facts: PlaceFacts | null): Promise<void> {
   await update($, place, () => facts)
+}
+
+export async function writeUsage($: EngineInterface, facts: UsageFacts): Promise<void> {
+  await update($, usage, () => facts)
 }

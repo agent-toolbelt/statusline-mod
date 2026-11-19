@@ -1,0 +1,241 @@
+import { expect, test } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
+
+import type { UsageRecord } from '../types/index.d.ts'
+import type { FakeHost, HostOptions } from './testing.ts'
+import { bandChips, fakeHost, startSession } from './testing.ts'
+import { storeKey } from './usage.ts'
+
+const PROFILE = 'https://api.anthropic.com/api/oauth/profile'
+const USAGE = 'https://api.anthropic.com/api/oauth/usage'
+const CONFIG = '/home/u/.claude.json'
+const BETA = { 'anthropic-beta': 'oauth-2025-04-20' }
+
+const ACCOUNT_A = {
+  status: 200,
+  text: '{"account":{"uuid":"a","email":"a@example.com","has_claude_max":true},' +
+    '"organization":{"rate_limit_tier":"default_claude_max_20x"}}',
+}
+const ACCOUNT_B = {
+  status: 200,
+  text: '{"account":{"uuid":"b","email":"b@example.com","has_claude_max":true},' +
+    '"organization":{"rate_limit_tier":"default_claude_max_20x"}}',
+}
+const USED_23 = { status: 200, text: '{"five_hour":{"utilization":23}}' }
+
+// A session on the stock login of the account `a`.
+const STOCK: HostOptions = {
+  answers: { [PROFILE]: ACCOUNT_A, [USAGE]: USED_23 },
+  credential: 'bearer',
+  env: { HOME: '/home/u' },
+  files: { [CONFIG]: '{"oauthAccount":{"accountUuid":"a"}}' },
+}
+const GATEWAY: HostOptions = { ...STOCK, env: { ANTHROPIC_BASE_URL: 'https://gw.example', HOME: '/home/u' } }
+
+const LINE_ON = { options: { usage_line: true } }
+
+// Thirty seconds after the clock's start.
+const CLAIM = { backoffMs: null, body: null, fetchedAt: null, nextAt: 1794996230000 }
+
+function stored(percent: number, fetchedAt: number): UsageRecord {
+  return {
+    backoffMs: null,
+    body: { fable: null, isSpendOff: false, session: { percent, resetsAt: null }, spend: null, week: null },
+    fetchedAt,
+    nextAt: fetchedAt + 60000,
+  }
+}
+
+function sent(host: FakeHost, url: string): number {
+  return host.requests.filter(request => request.url === url).length
+}
+
+async function bandText($: Engine): Promise<string> {
+  return (await bandChips($)).join('\n')
+}
+
+async function measureWindow($: Engine, kind: string, percentUsed: number): Promise<void> {
+  const rateLimits = [{ kind, percentUsed }]
+
+  await $.session.measure({ changed: ['rateLimits'], context: { window: 1000000 }, rateLimits })
+}
+
+test('a stock login sends the two requests with the handle', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+
+  expect(host.requests).toEqual([
+    { hasHandle: true, headers: BETA, method: 'GET', url: PROFILE },
+    { hasHandle: true, headers: BETA, method: 'GET', url: USAGE },
+  ])
+})
+
+test('no request leaves from a custom endpoint', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, GATEWAY)
+  await startSession($, host)
+
+  expect(host.requests).toEqual([])
+})
+
+test('no request leaves for an API key', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, credential: 'api-key' })
+  await startSession($, host)
+
+  expect(host.requests).toEqual([])
+})
+
+test('no request leaves with the line off', async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+
+  expect(host.requests).toEqual([])
+})
+
+test('two rounds in one interval send one usage request', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  await host.clock.advance(10000)
+  await host.clock.advance(40000)
+  expect(sent(host, USAGE)).toBe(1)
+
+  await host.clock.advance(10000)
+  expect(sent(host, USAGE)).toBe(2)
+})
+
+test('a tick during a slow round sends no second request', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: { ...ACCOUNT_A, delayMs: 15000 }, [USAGE]: USED_23 } })
+  await startSession($, host)
+  await host.clock.advance(15000)
+
+  expect(sent(host, PROFILE)).toBe(1)
+})
+
+test('a claim in the store holds a second session back', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  host.store.set(storeKey('a'), CLAIM)
+  await startSession($, host)
+
+  expect(host.requests.map(request => request.url)).toEqual([PROFILE])
+})
+
+test('a failed answer keeps the numbers and waits', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  host.answers[USAGE] = { status: 500, text: '' }
+  await host.clock.advance(60000)
+  expect(await bandText($)).toContain('5h:23%')
+  await host.clock.advance(110000)
+  expect(sent(host, USAGE)).toBe(2)
+
+  host.answers[USAGE] = { headers: { 'retry-after': '30' }, status: 500, text: '' }
+  await host.clock.advance(10000)
+  expect(sent(host, USAGE)).toBe(3)
+  await host.clock.advance(50000)
+  expect(sent(host, USAGE)).toBe(3)
+  await host.clock.advance(10000)
+  expect(sent(host, USAGE)).toBe(4)
+})
+
+test('a body that is no usage counts as a failure', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  host.answers[USAGE] = { status: 200, text: '<html>' }
+  await host.clock.advance(60000)
+  expect(await bandText($)).toContain('5h:23%')
+  await host.clock.advance(110000)
+  expect(sent(host, USAGE)).toBe(2)
+
+  await host.clock.advance(10000)
+  expect(sent(host, USAGE)).toBe(3)
+})
+
+test('a session stores its numbers under its own account alone', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: ACCOUNT_B, [USAGE]: USED_23 } })
+  host.store.set(storeKey('a'), stored(80, 1794996200000))
+  await startSession($, host)
+
+  expect(await bandText($)).toContain('5h:23%')
+  expect(host.store.get(storeKey('a'))).toEqual(stored(80, 1794996200000))
+  expect(host.store.get(storeKey('b'))).toMatchObject({ body: { session: { percent: 23 } } })
+})
+
+test('a login switch drops the numbers at once', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  const before = await bandText($)
+  expect(before).toContain('5h:23%')
+  expect(before).toContain('Max 20x')
+
+  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"b"}}'
+  host.answers[PROFILE] = { ...ACCOUNT_B, delayMs: 5000 }
+  await host.clock.advance(10000)
+  const after = await bandText($)
+  expect(after).not.toContain('5h:23%')
+  expect(after).not.toContain('Max 20x')
+  await host.clock.advance(5000)
+})
+
+test('a profile that names a second account drops the first one\'s numbers', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  // The profile is asked again one hour after the first round.
+  await host.clock.advance(3590000)
+  expect(await bandText($)).toContain('5h:23%')
+
+  host.answers[PROFILE] = ACCOUNT_B
+  host.answers[USAGE] = { ...USED_23, delayMs: 5000 }
+  await host.clock.advance(10000)
+  const during = await bandText($)
+  expect(during).toContain('b@example.com')
+  expect(during).not.toContain('5h:23%')
+  await host.clock.advance(5000)
+})
+
+test('a session with no identity keeps its numbers to itself', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: { status: 500, text: '' }, [USAGE]: USED_23 } })
+  await startSession($, host)
+
+  expect(await bandText($)).toContain('5h:23%')
+  expect([...host.store.keys()]).toEqual([])
+})
+
+test('a newer stored answer wins over this session\'s late one', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: ACCOUNT_A, [USAGE]: { ...USED_23, delayMs: 5000 } } })
+  await startSession($, host)
+  // A second session's answer, one second after this session sent its request.
+  host.store.set(storeKey('a'), stored(40, 1794996201000))
+  await host.clock.advance(5000)
+
+  expect(host.store.get(storeKey('a'))).toEqual(stored(40, 1794996201000))
+})
+
+test('an API key session shows no fetched chip', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  expect(await bandText($)).toContain('Max 20x')
+
+  host.credential = 'api-key'
+  await measureWindow($, 'five_hour', 23)
+  await host.clock.advance(10000)
+  const after = await bandText($)
+  expect(after).toContain('5h:23%')
+  expect(after).not.toContain('Max 20x')
+})
+
+test('a session with the line off leaves the shared record alone', async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  host.store.set(storeKey('a'), CLAIM)
+  await startSession($, host)
+
+  expect(host.store.get(storeKey('a'))).toEqual(CLAIM)
+})
+
+test('the engine\'s windows open the line on a custom endpoint', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, GATEWAY)
+  await startSession($, host)
+  await measureWindow($, 'five_hour', 23)
+  expect(await bandChips($)).toContain('⌁ 5h:23%')
+
+  await measureWindow($, 'spend_limit', 23)
+  expect(await bandText($)).not.toContain('⌁')
+})

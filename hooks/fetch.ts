@@ -1,0 +1,183 @@
+import type { EngineInterface, HttpResponse } from 'claude-code'
+
+import type { Credential, UsageFacts, UsageRecord } from '../types/index.d.ts'
+import type { Options } from './options.ts'
+import { readEnv, readUsage, writeUsage } from './state.ts'
+import {
+  EMPTY_USAGE, isDue, nextBackoffMs, parseProfile, parseUsage, readRecord, retryAfterMs, storeKey,
+} from './usage.ts'
+
+const ONE_HOUR = 3600000
+const CLAIM_MS = 60000
+
+// One round at a time, so a tick that comes while a request is under way leaves it alone.
+let isRunning = false
+
+function isEmpty(facts: UsageFacts): boolean {
+  const { profile } = facts
+
+  return facts.credential === 'none' && facts.loginId === null && facts.usage === null &&
+    profile.backoffMs === null && profile.fetchedAt === null && profile.identity === null && profile.nextAt === null
+}
+
+function field(value: unknown, name: string): unknown {
+  return typeof value === 'object' && value !== null ? (value as Readonly<Record<string, unknown>>)[name] : undefined
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+
+// The file holds much more of the person's data, and only the account id may leave here, as a sign of a login switch.
+async function readLoginId($: EngineInterface, configPath: string | null): Promise<string | null> {
+  if (configPath === null) {
+    return null
+  }
+  const text = await $.fs.read(configPath).catch(() => null)
+  const id = text === null ? undefined : field(field(parseJson(text), 'oauthAccount'), 'accountUuid')
+
+  return typeof id === 'string' && id !== '' ? id : null
+}
+
+// A request that carries the handle goes to api.anthropic.com alone, so each call spells its address as a literal.
+async function sendProfile($: EngineInterface, handle: string): Promise<HttpResponse | null> {
+  return $.http.fetch('https://api.anthropic.com/api/oauth/profile', {
+    auth: handle,
+    headers: { 'anthropic-beta': 'oauth-2025-04-20' },
+    method: 'GET',
+  }).catch(() => null)
+}
+
+async function sendUsage($: EngineInterface, handle: string): Promise<HttpResponse | null> {
+  return $.http.fetch('https://api.anthropic.com/api/oauth/usage', {
+    auth: handle,
+    headers: { 'anthropic-beta': 'oauth-2025-04-20' },
+    method: 'GET',
+  }).catch(() => null)
+}
+
+// A wait the server asked for leaves the backoff where it was, so the failures before it still count after it.
+function booked(
+  backoffMs: number | null, answer: HttpResponse | null, now: number,
+): { backoffMs: number | null; nextAt: number } {
+  const wait = retryAfterMs(answer?.headers['retry-after'] ?? null, now)
+  if (wait !== null) {
+    return { backoffMs, nextAt: now + wait }
+  }
+  const step = nextBackoffMs(backoffMs)
+
+  return { backoffMs: step, nextAt: now + step }
+}
+
+// The numbers in the state were read under the earlier key, so a profile that names a second account takes them
+// along in the same write. Numbers of no key were fetched with this session's own credential and stay.
+async function askProfile($: EngineInterface, facts: UsageFacts, handle: string): Promise<UsageFacts> {
+  const now = await $.clock.now()
+  const { profile } = facts
+  if (!isDue(profile.nextAt, now, ONE_HOUR)) {
+    return facts
+  }
+  const answer = await sendProfile($, handle)
+  const identity = answer?.status === 200 ? parseProfile(parseJson(answer.text)) : null
+  const earlierKey = profile.identity?.key ?? null
+  const next: UsageFacts = identity === null
+    ? { ...facts, profile: { ...profile, ...booked(profile.backoffMs, answer, now) } }
+    : {
+      ...facts,
+      profile: { backoffMs: null, fetchedAt: now, identity, nextAt: now + ONE_HOUR },
+      usage: earlierKey === null || earlierKey === identity.key ? facts.usage : null,
+    }
+  await writeUsage($, next)
+
+  return next
+}
+
+// A failed answer keeps the numbers of the last good one, and their time, so they age as they should.
+function settled(
+  record: UsageRecord | null, answer: HttpResponse | null, now: number, intervalMs: number,
+): UsageRecord {
+  const body = answer?.status === 200 ? parseUsage(parseJson(answer.text)) : null
+  if (body !== null) {
+    return { backoffMs: null, body, fetchedAt: now, nextAt: now + intervalMs }
+  }
+  return {
+    body: record?.body ?? null,
+    fetchedAt: record?.fetchedAt ?? null,
+    ...booked(record?.backoffMs ?? null, answer, now),
+  }
+}
+
+// The sessions of one account share the record in the store, and the write of the next try before the request keeps a
+// second session from sending its own. A session with no identity cannot tell whose numbers it holds, so it keeps
+// them in its own state.
+async function askUsage($: EngineInterface, facts: UsageFacts, handle: string, intervalMs: number): Promise<void> {
+  const now = await $.clock.now()
+  const key = facts.profile.identity?.key ?? null
+  const address = key === null ? null : storeKey(key)
+  const record = address === null ? facts.usage : readRecord(await $.store.get(address))
+  if (!isDue(record?.nextAt ?? null, now, Math.max(intervalMs, ONE_HOUR))) {
+    if (address !== null) {
+      await writeUsage($, { ...facts, usage: record })
+    }
+    return
+  }
+  const claim: UsageRecord = {
+    backoffMs: record?.backoffMs ?? null,
+    body: record?.body ?? null,
+    fetchedAt: record?.fetchedAt ?? null,
+    nextAt: now + CLAIM_MS,
+  }
+  await (address === null ? writeUsage($, { ...facts, usage: claim }) : $.store.set(address, claim))
+  const answer = await sendUsage($, handle)
+  // A second session that fetched while this answer was on its way holds the newer numbers.
+  const latest = address === null ? null : readRecord(await $.store.get(address))
+  const isNewer = latest !== null && latest.fetchedAt !== null && latest.fetchedAt > now
+  const final = isNewer ? latest : settled(record, answer, now, intervalMs)
+  if (address !== null && !isNewer) {
+    await $.store.set(address, final)
+  }
+  await writeUsage($, { ...facts, usage: final })
+}
+
+async function runRound($: EngineInterface, options: Options): Promise<void> {
+  const facts = await readUsage($)
+  // A record in the store may still be what a second session's schedule lives on, so it stays.
+  if (!options.hasUsageLine || options.usageIntervalSeconds === 0) {
+    if (!isEmpty(facts)) {
+      await writeUsage($, EMPTY_USAGE)
+    }
+    return
+  }
+  const env = await readEnv($)
+  // The handle stays in this round, so it reaches no state, no store and no log.
+  const authorization = await $.session.authorize().catch(() => null)
+  const credential: Credential = authorization?.kind ?? 'none'
+  const loginId = await readLoginId($, env.configPath)
+  let current = facts
+  // An identity or a record of the earlier login must not stay beside the new one, so both go in one write.
+  if (credential !== facts.credential || loginId !== facts.loginId) {
+    current = { ...EMPTY_USAGE, credential, loginId }
+    await writeUsage($, current)
+  }
+  if (env.isCustomEndpoint || authorization === null || authorization.kind !== 'bearer') {
+    return
+  }
+  current = await askProfile($, current, authorization.handle)
+  await askUsage($, current, authorization.handle, options.usageIntervalSeconds * 1000)
+}
+
+export async function usageRound($: EngineInterface, options: Options): Promise<void> {
+  if (isRunning) {
+    return
+  }
+  isRunning = true
+  try {
+    await runRound($, options)
+  } finally {
+    isRunning = false
+  }
+}

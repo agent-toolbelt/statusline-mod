@@ -7,13 +7,30 @@ import { SEPARATOR } from './palette.ts'
 // 2026-11-18T10:03:20.000Z, 200 seconds after a transcript row at 10:00.
 const CLOCK_START = 1794996200000
 
+// What `session.authorize` hands out, so a request can be checked for it.
+const HANDLE = 'handle-of-the-session'
+
 export type GitCall = 'dirs' | 'stash' | 'status' | 'sync' | 'unmerged'
 
 // A text is the output of a call that exits with 0. A call with no answer rejects, as one does that runs out of
 // time or finds no git to run.
 export type GitAnswers = Partial<Record<GitCall, ProcessRunResult | string>>
 
+// The answer of one address. `delayMs` holds it on the clock, so a test can act while the request is under way.
+export type HttpAnswer = {
+  delayMs?: number
+  headers?: Readonly<Record<string, string>>
+  status: number
+  text: string
+}
+
+type Kind = 'api-key' | 'bearer'
+
 export type HostOptions = {
+  // The answers of `http.fetch` by address. An address with no answer rejects, as a refused request does.
+  answers?: Readonly<Record<string, HttpAnswer>>
+  // The kind of the session's credential. Left out, `session.authorize` answers null, as for a session with no login.
+  credential?: Kind
   // The session's directory. Left out, `session.cwd` has no answer, so the band draws no place line.
   cwd?: string
   // The directories that exist, beside each one that holds a path of `files`.
@@ -38,11 +55,24 @@ export type StepAnswer = { durationMs: number; usage: TurnUsage | null }
 
 export type Run = { argv: readonly string[]; cwd: string | null }
 
+export type Request = {
+  hasHandle: boolean
+  headers: Readonly<Record<string, string>>
+  method: string
+  url: string
+}
+
 export type FakeHost = {
+  // The answers of `http.fetch` by address, read at each call.
+  answers: Record<string, HttpAnswer>
   clock: MockClock
+  // What `session.authorize` answers, read at each call.
+  credential: Kind | null
   // What `session.cwd` answers, read at each call. null leaves the call without an answer.
   cwd: string | null
   dirs: Set<string>
+  // The file system, each path with its text, read at each call.
+  files: Record<string, string>
   // What each git call answers, read at each call.
   git: GitAnswers
   // What `session.model` answers, read at each call.
@@ -50,10 +80,14 @@ export type FakeHost = {
   // How long a process waits for the clock, read at each call, so a test can raise events while a git read is under
   // way.
   runDelayMs: number
+  // Each request the mod sent, oldest first.
+  requests: Request[]
   // Each process the mod ran, oldest first.
   runs: Run[]
   // The answers of the steps to come, oldest first.
   steps: StepAnswer[]
+  // The plugin's store, which each session of the account shares. A test writes to it as a second session would.
+  store: Map<string, unknown>
 }
 
 const NO_TOKENS: SessionUsage = { context: { window: 1000000 }, rateLimits: [], startedAt: CLOCK_START }
@@ -97,22 +131,49 @@ function ranWith(stdout: string): ProcessRunResult {
 export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
   const clock = mock.clock(on, { now: CLOCK_START })
   const host: FakeHost = {
+    answers: { ...options.answers },
     clock,
+    credential: options.credential ?? null,
     cwd: options.cwd ?? null,
     dirs: new Set(options.dirs),
+    files: { ...options.files },
     git: { ...options.git },
     model: options.model ?? 'claude-fable-5-2',
+    requests: [],
     runDelayMs: 0,
     runs: [],
     steps: [],
+    store: new Map(),
   }
-  const files = options.files ?? {}
+  const { files } = host
   const readDelayMs = options.readDelayMs ?? 0
   const { remote, transcriptPath = '', usage = NO_TOKENS } = options
   const exists = (path: string) =>
     files[path] !== undefined || host.dirs.has(path) || children([...Object.keys(files), ...host.dirs], path).size > 0
   mock.env(on, options.env ?? {})
-  mock.store(on)
+
+  // The engine keeps a value as JSON, so a reader never holds the object that the writer passed.
+  on('store.get', (_, e) => ({ value: host.store.get(e.key) }))
+  on('store.set', (_, e) => {
+    host.store.set(e.key, JSON.parse(JSON.stringify(e.value)))
+    return { value: undefined }
+  })
+  on('session.authorize', () => ({
+    value: host.credential === null ? null : { handle: HANDLE, kind: host.credential },
+  }))
+  on('http.fetch', async (_, e) => {
+    const { auth, headers = {}, method = 'GET' } = e.init ?? {}
+    host.requests.push({ hasHandle: auth === HANDLE, headers: { ...headers }, method, url: e.url })
+    const answer = host.answers[e.url]
+    if (answer === undefined) {
+      throw new Error(`no answer for ${e.url}`)
+    }
+    const { delayMs = 0, status, text } = answer
+    if (delayMs > 0) {
+      await clock.sleep(delayMs)
+    }
+    return { value: { headers: { ...answer.headers }, ok: status >= 200 && status < 300, status, text } }
+  })
 
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.measure', (_, e) => ({ changed: [...e.changed] }))

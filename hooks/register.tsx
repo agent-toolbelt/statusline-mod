@@ -7,6 +7,8 @@ import { renderBand } from './band.tsx'
 import { refreshPlace } from './collect.ts'
 import type { EnvVars } from './environment.ts'
 import { configPath, hasColor, hasTerminalLinks, homeDir, isCustomEndpoint } from './environment.ts'
+import { usageRound } from './fetch.ts'
+import type { Options } from './options.ts'
 import { readOptions } from './options.ts'
 import { EMPTY_SESSION, updateSession, writeEnv, writeNow } from './state.ts'
 import { readSeed } from './transcript.ts'
@@ -120,21 +122,24 @@ async function readSessionPlace($: EngineInterface, gitTimeoutMs: number): Promi
   await readPlaceOf($, gitTimeoutMs, await $.session.cwd())
 }
 
-function startTick($: EngineInterface, gitTimeoutMs: number): void {
+function startTick($: EngineInterface, options: Options): void {
   try {
     $.clock.every(TICK_MS, () => {
       void tick($)
-      void readSessionPlace($, gitTimeoutMs).catch(() => undefined)
+      void readSessionPlace($, options.gitTimeoutMs).catch(() => undefined)
+      void usageRound($, options).catch(() => undefined)
     })
   } catch {
     // Without the timer the band still moves with each event that writes a fact.
   }
 }
 
-async function startWork($: EngineInterface, gitTimeoutMs: number): Promise<void> {
+// The usage round reads the environment's facts, so it starts once they are written.
+async function startWork($: EngineInterface, options: Options): Promise<void> {
   await readEnvironment($).then(facts => writeEnv($, facts)).catch(() => undefined)
-  startTick($, gitTimeoutMs)
-  void readSessionPlace($, gitTimeoutMs).catch(() => undefined)
+  startTick($, options)
+  void readSessionPlace($, options.gitTimeoutMs).catch(() => undefined)
+  void usageRound($, options).catch(() => undefined)
   await fillSession($, async () => (await $.session.info()).transcriptPath)
   await tick($)
 }
@@ -179,7 +184,7 @@ export const register: Register = (on, userConfig) => {
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)
-    void startWork($, gitTimeoutMs)
+    void startWork($, options)
 
     return result
   })

@@ -82,6 +82,7 @@ declare module 'claude-code' {
       now: number
       place: PlaceFacts | null
       session: SessionFacts
+      usage: UsageFacts
     }
   }
 }
