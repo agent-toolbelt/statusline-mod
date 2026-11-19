@@ -93,14 +93,14 @@ function parseTail(text: string, isCut: boolean): Scan {
   return { isComplete: false, seed }
 }
 
-// The newest rows sit at the end of the file, so a small tail mostly holds them. A long tool result can push them out
-// of it, and the tail then doubles.
+// The facts sit near the end of the file, but one large row after them can hide them from a small read, so the read
+// grows until the scan holds them.
 export async function readSeed($: EngineInterface, path: string): Promise<Seed | null> {
   try {
     const { size } = await $.fs.stat(path)
     for (let tail = FIRST_TAIL; ; tail = Math.min(tail * 2, LAST_TAIL)) {
       const offset = Math.max(size - tail, 0)
-      // A tail that starts inside the file cannot know where its first row began.
+      // A read that starts past the head of the file can begin in the middle of a row.
       const scan = parseTail(await $.fs.read(path, { length: size - offset, offset }), offset > 0)
       if (scan.isComplete || offset === 0 || tail >= LAST_TAIL) {
         return scan.seed
