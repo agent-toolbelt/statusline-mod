@@ -10,7 +10,7 @@ import {
 import { readPlace, writeAgents, writePlace } from './state.ts'
 
 type Fresh = { cwd: string; link: RemoteLink | null }
-type Request = { fresh: Fresh | null }
+type Request = { fresh: Fresh | null; isTrigger: boolean }
 type Lane<T> = { isReading: boolean; pending: T | null }
 
 const DIRS_ARGS = ['rev-parse', '--git-dir', '--git-common-dir']
@@ -25,8 +25,15 @@ const SYNC_ARGS = ['rev-list', '--count', '--left-right', 'HEAD...@{u}']
 // The index lock that a status takes to refresh the index would make the person's own git command fail meanwhile.
 const NO_LOCKS = { GIT_OPTIONAL_LOCKS: '0' }
 
+// The lane holds the reads to one under way and one that waits, so a burst of file tools would run `git status` back
+// to back.
+const TRIGGER_FLOOR_MS = 2000
+
 const placeLane: Lane<Request> = { isReading: false, pending: null }
 const agentsLane: Lane<true> = { isReading: false, pending: null }
+
+let lastTriggerStart: number | null = null
+let orderedAt: number | null = null
 
 async function runGit(
   $: EngineInterface, cwd: string, timeoutMs: number, args: readonly string[],
@@ -210,23 +217,91 @@ async function oneAtATime<T>(
   lane.isReading = false
 }
 
-async function readOnce($: EngineInterface, timeoutMs: number, fresh: Fresh | null): Promise<void> {
+// A trigger's read that waited behind one under way starts after its trigger, and the floor counts from the read.
+async function markTriggerStart($: EngineInterface): Promise<void> {
+  const now = await $.clock.now()
+  if (lastTriggerStart === null || now > lastTriggerStart) {
+    lastTriggerStart = now
+  }
+}
+
+async function readOnce($: EngineInterface, timeoutMs: number, request: Request): Promise<void> {
+  if (request.isTrigger) {
+    await markTriggerStart($).catch(() => undefined)
+  }
   const earlier = await readPlace($)
-  const target = fresh ?? earlier
+  const target = request.fresh ?? earlier
   if (target !== null) {
     await writePlace($, await collectPlace($, target.cwd, timeoutMs, earlier, target.link))
   }
 }
 
 // A later trigger's directory replaces an earlier one's, and a trigger with none keeps it, so a change of directory
-// is never lost to a tool call that follows it.
-export async function refreshPlace($: EngineInterface, timeoutMs: number, fresh: Fresh | null): Promise<void> {
+// is never lost to a tool call that follows it. A fold that holds a trigger's ask stays a trigger's read, so its start
+// counts for the floor.
+async function requestPlaceRead($: EngineInterface, timeoutMs: number, request: Request): Promise<void> {
   await oneAtATime(
     placeLane,
-    { fresh },
-    (waiting, request) => ({ fresh: request.fresh ?? waiting?.fresh ?? null }),
-    request => readOnce($, timeoutMs, request.fresh),
+    request,
+    (waiting, later) => ({
+      fresh: later.fresh ?? waiting?.fresh ?? null,
+      isTrigger: later.isTrigger || waiting?.isTrigger === true,
+    }),
+    next => readOnce($, timeoutMs, next),
   )
+}
+
+export async function refreshPlace($: EngineInterface, timeoutMs: number, fresh: Fresh | null): Promise<void> {
+  await requestPlaceRead($, timeoutMs, { fresh, isTrigger: false })
+}
+
+// A time more than the floor before `until` comes from a clock that moved back, and counts as past it.
+function isHeldUntil(now: number, until: number | null): boolean {
+  return until !== null && now < until && until - now <= TRIGGER_FLOOR_MS
+}
+
+// No wait lies between the caller's clock read and the marks, so of two triggers that arrive together one alone starts
+// a read.
+async function triggerAt($: EngineInterface, timeoutMs: number, now: number): Promise<void> {
+  if (isHeldUntil(now, orderedAt)) {
+    return
+  }
+  const earliest = lastTriggerStart === null ? now : lastTriggerStart + TRIGGER_FLOOR_MS
+  if (isHeldUntil(now, earliest)) {
+    orderedAt = earliest
+    $.clock.after(earliest - now, () => {
+      void fireOrder($, timeoutMs, earliest).catch(() => undefined)
+    })
+    return
+  }
+  lastTriggerStart = now
+  orderedAt = null
+  await requestPlaceRead($, timeoutMs, { fresh: null, isTrigger: true })
+}
+
+// The timer of an order that a read cleared, or that a later order replaced, finds a different order and leaves. A
+// read that started since the order holds the next one once more.
+async function fireOrder($: EngineInterface, timeoutMs: number, at: number): Promise<void> {
+  const now = await $.clock.now()
+  if (orderedAt === at) {
+    orderedAt = null
+    await triggerAt($, timeoutMs, now)
+  }
+}
+
+// An agent in a different directory changes files that the band does not show, and the tick reads the session's
+// directory within 10 seconds.
+async function isInSessionPlace($: EngineInterface): Promise<boolean> {
+  const [cwd, place] = await Promise.all([$.session.cwd().catch(() => null), readPlace($).catch(() => null)])
+
+  return place !== null && cwd === place.cwd
+}
+
+export async function refreshOnTrigger($: EngineInterface, timeoutMs: number, isAgentEvent: boolean): Promise<void> {
+  if (isAgentEvent && !(await isInSessionPlace($))) {
+    return
+  }
+  await triggerAt($, timeoutMs, await $.clock.now())
 }
 
 // An agent in the session's own directory shows no place, so that directory is not read. A directory that no listed

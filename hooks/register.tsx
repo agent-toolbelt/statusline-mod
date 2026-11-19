@@ -4,7 +4,7 @@ import type {
 
 import type { EnvFacts, LiveWindow, RemoteLink, SessionFacts } from '../types/index.d.ts'
 import { renderBand, renderBandList } from './band.tsx'
-import { refreshAgents, refreshPlace } from './collect.ts'
+import { refreshAgents, refreshOnTrigger, refreshPlace } from './collect.ts'
 import type { EnvVars } from './environment.ts'
 import { configPath, hasColor, hasTerminalLinks, homeDir, isCustomEndpoint } from './environment.ts'
 import { usageRound } from './fetch.ts'
@@ -268,10 +268,10 @@ export const register: Register = (on, userConfig) => {
     return result
   })
 
-  // Inside an agent's hook `session.cwd` answers the agent's directory, so these reads take the one the state holds.
+  // Inside an agent's hook `session.cwd` answers the agent's directory, which the trigger compares with the state's.
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
-    void refreshPlace($, gitTimeoutMs, null).catch(() => undefined)
+    void refreshOnTrigger($, gitTimeoutMs, e.agentId !== undefined).catch(() => undefined)
 
     return result
   })
@@ -279,7 +279,7 @@ export const register: Register = (on, userConfig) => {
   on('tool.call', async ($, e, next) => {
     const result = await next(e)
     if (FILE_TOOLS.has(e.tool)) {
-      void refreshPlace($, gitTimeoutMs, null).catch(() => undefined)
+      void refreshOnTrigger($, gitTimeoutMs, e.agentId !== undefined).catch(() => undefined)
     }
     return result
   })
