@@ -34,6 +34,7 @@ function isStale(age: number, staleAfter: number): boolean | undefined {
 
 test('a window whose reset passed is dropped, the engine\'s included', () => {
   expect(merged(null, { session: { percent: 5, resetsAt: NOW - 1 } }, NOW, NOW).session).toBeNull()
+  expect(merged(null, { session: { percent: 5, resetsAt: NOW } }, NOW, NOW).session).toBeNull()
   expect(merged(null, { session: { percent: 5, resetsAt: NOW + 1 } }, NOW, NOW).session?.percent).toBe(5)
   const lapsed = { percent: 90, resetsAt: NOW - 1 }
   expect(merged(lapsed, { session: { percent: 5, resetsAt: SOON } }, NOW, NOW).session?.percent).toBe(5)
@@ -48,6 +49,9 @@ test('the engine\'s window wins', () => {
 })
 
 test('the record reads stale after two missed intervals', () => {
+  expect(isStale(180000, staleAfterMs(90))).toBe(false)
+  expect(isStale(180001, staleAfterMs(90))).toBe(true)
+  // At an interval of 60 seconds or less, the floor of 120 seconds decides.
   expect(isStale(120000, staleAfterMs(60))).toBe(false)
   expect(isStale(120001, staleAfterMs(60))).toBe(true)
   expect(isStale(61000, staleAfterMs(30))).toBe(false)
@@ -93,6 +97,7 @@ test('Retry-After is held between one minute and one hour', () => {
 test('a route is due at its time, and a time too far ahead is no hold', () => {
   expect(isDue(NOW + 1, NOW, 600000)).toBe(false)
   expect(isDue(NOW, NOW, 600000)).toBe(true)
+  expect(isDue(NOW + 600000, NOW, 600000)).toBe(false)
   expect(isDue(NOW + 600001, NOW, 600000)).toBe(true)
   expect(isDue(null, NOW, 600000)).toBe(true)
 })

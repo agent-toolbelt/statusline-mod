@@ -180,6 +180,7 @@ test('one failed read at the start still starts the tick', async ($, on) => {
     return next(e)
   })
   await startSession($, host)
+  expect(times).toEqual([1794996200000])
   expect(await bandChips($)).toContain('Fable 5.2')
 
   await host.clock.advance(10000)

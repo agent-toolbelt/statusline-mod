@@ -151,14 +151,17 @@ test('a token count above the window is held, and no window hides the chip', () 
 })
 
 test('a start time ahead of the clock hides the elapsed time', () => {
-  expect(textOf(agentChips(row({ startTime: NOW + 1000, type: 'Explore' }), null, NOW), 'elapsed')).toBeUndefined()
+  expect(textOf(agentChips(row({ startTime: NOW, type: 'Explore' }), null, NOW), 'elapsed')).toBe('0s')
+  expect(textOf(agentChips(row({ startTime: NOW + 1, type: 'Explore' }), null, NOW), 'elapsed')).toBeUndefined()
 })
 
 test('a nested row has two cells less per level', () => {
   expect(rowBudget(144, 0)).toBe(144)
   expect(rowBudget(144, 2)).toBe(140)
-  expect(rowBudget(5, 0)).toBe(80)
-  expect(rowBudget(100000, 0)).toBe(80)
+  expect(rowBudget(9, 0)).toBe(80)
+  expect(rowBudget(10, 0)).toBe(10)
+  expect(rowBudget(4000, 0)).toBe(4000)
+  expect(rowBudget(4001, 0)).toBe(80)
   expect(agentLevels([{ id: 'a' }, { id: 'b', parentId: 'a' }, { id: 'c', parentId: 'b' }, { id: 'd', parentId: 'x' }]))
     .toEqual({ a: 0, b: 1, c: 2, d: 1 })
 })
