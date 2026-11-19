@@ -76,7 +76,7 @@ export type UsageRecord = {
 }
 export type UsageFacts = {
   credential: Credential
-  generation: number              // raised with each start over and each profile answer
+  generation: number              // raised with each start over and each good profile answer
   profile: ProfileState
   usage: UsageRecord | null
 }

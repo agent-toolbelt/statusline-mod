@@ -289,8 +289,9 @@ async function fireOrder($: EngineInterface, timeoutMs: number, at: number): Pro
   }
 }
 
-// An agent in a different directory changes files that the band does not show, and the tick reads the session's
-// directory within 10 seconds.
+// An agent in a different directory works most often in a worktree of its own, whose files the band does not show.
+// The check compares the two directories, so a change that such an agent makes in the session's repository shows
+// with the tick's read, which starts within 10 seconds.
 async function isInSessionPlace($: EngineInterface): Promise<boolean> {
   const [cwd, place] = await Promise.all([$.session.cwd().catch(() => null), readPlace($).catch(() => null)])
 
