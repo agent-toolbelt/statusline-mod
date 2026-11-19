@@ -49,8 +49,7 @@ function windowOf(percent: unknown, resetsAt: unknown): FetchedWindow | null {
   return share === null ? null : { percent: share, resetsAt: time(resetsAt) }
 }
 
-// The route is undocumented and its fields come and go, so each one is read alone. A list that holds anything but
-// objects is of a shape this reading does not know, so none of it is read.
+// A list with an entry that is no object has changed its form, and a limit picked from it could be the wrong one.
 function limitList(value: unknown): Json[] | null {
   if (!Array.isArray(value)) {
     return null
@@ -66,8 +65,8 @@ function isFableLimit(limit: Json): boolean {
   return limit['kind'] === 'weekly_scoped' && name !== null && name.includes('Fable')
 }
 
-// An error envelope with status 200 holds no window, no limit and no spend, and taking it as an answer would wipe
-// good numbers. A seat with the spend switched off still answered, so its body counts.
+// Status 200 alone proves nothing about the body, so a body must hold a reading before it replaces the last one. A
+// seat with the spend switched off has given a reading.
 export function parseUsage(body: unknown): UsageBody | null {
   const raw = object(body) ?? {}
   const fiveHour = object(raw['five_hour'])
@@ -97,8 +96,7 @@ export function parseUsage(body: unknown): UsageBody | null {
   }
 }
 
-// An answer with neither an email nor a plan cannot name the account, so it counts as a failure and the earlier
-// identity stays.
+// Each real profile names an email or a plan, so an answer with neither is taken for an error.
 export function parseProfile(body: unknown): Identity | null {
   const raw = object(body) ?? {}
   const account = object(raw['account']) ?? {}
@@ -172,7 +170,8 @@ export function nextBackoffMs(earlier: number | null): number {
 // The form RFC 9110 has servers send. A looser parse would read a stray text as a date.
 const HTTP_DATE = /^[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/
 
-// Held to the floor, a date in the past would become a wait of one minute that the server never asked for.
+// A date in the past most likely comes from a clock that differs from the server's, so the backoff decides the wait
+// instead.
 function dateWait(header: string, now: number): number | null {
   const at = HTTP_DATE.test(header) ? Date.parse(header) : NaN
 
@@ -187,14 +186,12 @@ export function retryAfterMs(header: string | null, now: number): number | null 
   return wait === null ? null : Math.min(Math.max(wait, SHORTEST_WAIT), LONGEST_WAIT)
 }
 
-// The round never books a wait past `maxAheadMs`, so a later time means that the clock jumped, and keeping to it could
-// stop the fetch for days.
+// Setting the clock back leaves a stored time far ahead, and the route would wait until the clock caught up.
 export function isDue(nextAt: number | null, now: number, maxAheadMs: number): boolean {
   return nextAt === null || nextAt <= now || nextAt - now > maxAheadMs
 }
 
-// A single late fetch is normal, so the numbers turn stale only once a second interval has passed, and never within
-// two minutes.
+// A short interval would turn the numbers stale at the first slow answer, so two minutes is the least.
 export function staleAfterMs(intervalSeconds: number): number {
   return Math.max(intervalSeconds * 2000, 120000)
 }
@@ -221,15 +218,14 @@ function fetchedMeter(fetched: FetchedWindow | null, isStale: boolean): Meter | 
   return fetched === null ? null : { isStale, percent: fetched.percent, resetsAt: fetched.resetsAt }
 }
 
-// The spend renews monthly, and the runtime's time zone stands for the person's.
 function nextMonth(at: number): number {
   const day = new Date(at)
 
   return new Date(day.getFullYear(), day.getMonth() + 1, 1).getTime()
 }
 
-// Where both amounts exist the share is computed from them, so the dollars and the share on the chip agree. The reset
-// is tied to the fetch time, so an amount that stops updating leaves at the end of its own month.
+// Showing $12/$50 beside a share of 99% would contradict itself. An amount read in November describes November,
+// whenever the band draws it.
 function spendMeter(spend: FetchedSpend, fetchedAt: number, isStale: boolean): SpendMeter | null {
   const { limitCents, usedCents } = spend
   const percent = usedCents !== null && limitCents !== null && limitCents > 0
@@ -241,15 +237,13 @@ function spendMeter(spend: FetchedSpend, fetchedAt: number, isStale: boolean): S
   return { isStale, limitCents, percent, resetsAt: nextMonth(fetchedAt), usedCents }
 }
 
-// The engine's windows are live, so they win, and the record fills in the rest.
 export function mergeUsage(
   live: { session: LiveWindow | null; week: LiveWindow | null }, record: UsageRecord | null,
   identity: Identity | null, now: number, staleAfter: number,
 ): UsageView {
   const body = record?.body ?? null
   const fetchedAt = record?.fetchedAt ?? null
-  // A time stamp ahead of the clock means the clock was set back after the fetch, so those numbers stay stale until a
-  // new fetch replaces them.
+  // Numbers stamped at a time the clock has not reached have no age to measure, so they read as stale.
   const isStale = fetchedAt === null || fetchedAt > now || now - fetchedAt > staleAfter
   const spend = body === null || body.isSpendOff || body.spend === null || fetchedAt === null
     ? null

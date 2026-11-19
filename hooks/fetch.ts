@@ -11,7 +11,7 @@ const ONE_HOUR = 3600000
 const CLAIM_MS = 60000
 const ANSWER_LIMIT_MS = 30000
 
-// One round at a time, so a tick that comes while a request is under way leaves it alone.
+// Two rounds at once would ask the profile route twice and write the state out of order.
 let isRunning = false
 
 function isEmpty(facts: UsageFacts): boolean {
@@ -115,7 +115,8 @@ async function askProfile($: EngineInterface, facts: UsageFacts, handle: string)
   return next
 }
 
-// A failed answer keeps the numbers of the last good one, and their time, so they age as they should.
+// The band shows the last good numbers through an outage, and the time of their fetch lets them turn stale on their
+// real age.
 function settled(
   record: UsageRecord | null, answer: HttpResponse | null, sentAt: number, answeredAt: number, intervalMs: number,
 ): UsageRecord {

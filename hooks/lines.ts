@@ -170,8 +170,8 @@ export const USAGE_GLYPH: Span = span('⌁ ', 'comment')
 
 const ACCOUNT_LENGTH = 32
 
-// The windows matter more than the address, so the address gives way at 32 characters. A text that draws nothing
-// gets no chip, or the line would show a separator with nothing beside it.
+// The windows matter more than the address, so the address gives way at 32 characters. Each chip takes a separator,
+// so a chip must draw something.
 function accountChip(email: string | null): Chip | null {
   const label = span([...(email?.trim() ?? '')].slice(0, ACCOUNT_LENGTH).join(''), 'magenta')
 
@@ -184,8 +184,7 @@ function planChip(plan: string | null): Chip | null {
   return cellWidth(label.text) > 0 ? { name: 'usage_plan', spans: [label] } : null
 }
 
-// Numbers older than two intervals may no longer match the account, so they lose the fill color that marks a share as
-// current.
+// The fill color tells how full a window is now, and a share older than two intervals can no longer tell that.
 function meterColor(isStale: boolean, percent: number): Color {
   return isStale ? 'comment' : fillColor(percent)
 }
@@ -215,7 +214,6 @@ function dollars(cents: number): string {
   return `$${Math.max(Math.round(cents / 100), 0)}`
 }
 
-// A zero limit with no reported share leaves nothing to measure the amounts against.
 function spendChip(spend: SpendMeter | null, now: number): Chip | null {
   if (spend === null || spend.percent === null) {
     return null
@@ -247,8 +245,7 @@ export function usageChips(view: UsageView, now: number): Chip[] {
   ].filter(chip => chip !== null)
 }
 
-// A hidden or dropped first chip must not take the glyph with it, so the glyph joins the line after the fit, which
-// leaves room for it.
+// Put on a chip before the fit, the glyph would leave with that chip when it is hidden or dropped.
 export function composeLine(
   chips: readonly Chip[], hidden: ReadonlySet<string>, maxWidth: number | undefined, dropOrder: readonly string[],
   glyph?: Span,
