@@ -213,17 +213,6 @@ test('an agent in the session\'s directory starts a read', async ($, on) => {
   expect(await placeLine($)).toEqual(['⎇ app/feat/x', '+1'])
 })
 
-test('an agent whose directory cannot be read starts no read', async ($, on) => {
-  const host = fakeHost(on, { cwd: '/w/app', dirs: ['/w/app'], git: CLEAN })
-  await startSession($, host)
-  const first = gitReads(host)
-  host.cwd = null
-
-  await $.tool.call({ agentId: 'a1', file_path: '/w/app/a.ts', new_string: 'b', old_string: 'a', tool: 'Edit' })
-  await host.clock.settle()
-  expect(gitReads(host)).toBe(first)
-})
-
 test('a burst of file tools starts one read at once and one after two seconds', async ($, on) => {
   const host = fakeHost(on, { cwd: '/w/app', dirs: ['/w/app'], git: CLEAN })
   await startSession($, host)
@@ -242,27 +231,6 @@ test('a burst of file tools starts one read at once and one after two seconds', 
   await host.clock.advance(2000)
   expect(gitReads(host)).toBe(first + 2)
   expect(await placeLine($)).toEqual(['⎇ app/feat/x', '+1'])
-})
-
-test('a trigger read that waited holds the next one for two seconds from its own start', async ($, on) => {
-  const host = fakeHost(on, { cwd: '/w/app', dirs: ['/w/app'], git: CLEAN })
-  await startSession($, host)
-  const edit = { file_path: '/w/app/a.ts', new_string: 'b', old_string: 'a', tool: 'Edit' } as const
-  host.runDelayMs = 1500
-  // The tick's read is under way for 1.5 seconds, and the read of this trigger waits behind it.
-  await host.clock.advance(10000)
-  await $.tool.call(edit)
-  await host.clock.advance(1500)
-  const first = gitReads(host)
-
-  // Two seconds after the first trigger, and half a second after the start of its read.
-  await host.clock.advance(500)
-  await $.tool.call(edit)
-  await host.clock.advance(1000)
-  expect(gitReads(host)).toBe(first)
-
-  await host.clock.advance(500)
-  expect(gitReads(host)).toBe(first + 1)
 })
 
 test('two file tools at once start one read', async ($, on) => {

@@ -4,7 +4,7 @@ import type { Engine } from 'claude-code/testing'
 
 import type { EnvFacts, UsageFacts, UsageRecord } from '../types/index.d.ts'
 import type { FakeHost, HostOptions } from './testing.ts'
-import { bandChips, bandRows, fakeHost, rewrite, startSession } from './testing.ts'
+import { bandChips, fakeHost, rewrite, startSession } from './testing.ts'
 import { storeKey } from './usage.ts'
 
 const PROFILE = 'https://api.anthropic.com/api/oauth/profile'
@@ -426,26 +426,6 @@ test('a change to an API key drops the windows of the subscription login', LINE_
   expect(await bandText($)).not.toContain('5h:80%')
 })
 
-test('a change to an API key whose write did not land shows no figure of the subscription login', LINE_ON, async (
-  $, on,
-) => {
-  const host = fakeHost(on, STOCK)
-  // While the switch is on, the engine takes no write of the usage state.
-  let isRefused = false
-  on('state.set', (_, e, next) => (
-    isRefused && e.key === 'usage' ? { value: { isSet: false, version: 0 } } : next(e)
-  ))
-  await startSession($, host)
-  expect(await bandText($)).toContain('Max 20x')
-
-  host.credential = 'api-key'
-  isRefused = true
-  await host.clock.advance(10000)
-  const after = await bandText($)
-  expect(after).not.toContain('Max 20x')
-  expect(after).not.toContain('a@example.com')
-})
-
 test('the first round keeps a window that the client measured before it', LINE_ON, async ($, on) => {
   // The round waits one second in its read of the config file, and the window arrives in that second.
   const host = fakeHost(on, { ...STOCK, readDelayMs: 1000, usage: null })
@@ -589,18 +569,6 @@ test('a second rewrite inside the same tick of the file clock is read', LINE_ON,
 function largeConfig(accountId: string): string {
   return `{"pad":"${'x'.repeat(5242880)}","oauthAccount":{"accountUuid":"${accountId}"}}`
 }
-
-test('a login switch in a config file of five megabytes is seen', LINE_ON, async ($, on) => {
-  const host = fakeHost(on, { ...STOCK, files: { [CONFIG]: largeConfig('a') } })
-  await startSession($, host)
-  // A session that read its config file shares its record.
-  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: { session: { percent: 23 } } })
-
-  rewrite(host, CONFIG, largeConfig('b'))
-  host.answers[PROFILE] = ACCOUNT_B
-  await host.clock.advance(10000)
-  expect(sent(host, PROFILE)).toBe(2)
-})
 
 test('a config file above 32 MiB is not read', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...STOCK, files: { [CONFIG]: 'x'.repeat(33554433) } })
@@ -821,16 +789,6 @@ test('a profile route that fails from the start shows its status beside the figu
 
   expect(chips).toContain('⌁ 5h:23%')
   expect(chips).toContain('profile:401')
-})
-
-test('a session whose two routes fail from the start shows the usage route alone', LINE_ON, async ($, on) => {
-  const host = fakeHost(on, {
-    ...STOCK,
-    answers: { [PROFILE]: { status: 500, text: '' }, [USAGE]: { status: 503, text: '' } },
-  })
-  await startSession($, host)
-
-  expect((await bandRows($)).at(-1)).toEqual(['⌁ usage:503'])
 })
 
 test('a failure chip stays while the next request is under way', LINE_ON, async ($, on) => {

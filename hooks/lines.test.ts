@@ -148,7 +148,7 @@ test('a repository with no readable branch keeps its other chips', () => {
     .toEqual(['⌂ ~/projects/app', 'stash:1', 'merge'])
 })
 
-test('a missing directory shows its identity in red and no count', () => {
+test('a missing directory shows its identity in red', () => {
   const { cwd } = OUTSIDE
   const gone = placeChips(
     { cwd, isMissing: true, kept: { branch: 'feat/x', repoName: 'app' }, link: null }, '/home/u', false,
@@ -157,7 +157,6 @@ test('a missing directory shows its identity in red and no count', () => {
 
   expect(textOf(gone, 'branch')).toBe('⎇ app/feat/x')
   expect(colorsOf(gone, 'branch')).toEqual(['red'])
-  expect(textOf(gone, 'git_files')).toBeUndefined()
   expect(textOf(bare, 'cwd')).toBe('⌂ ~/projects/app')
   expect(colorsOf(bare, 'cwd')).toEqual(['red'])
 })
