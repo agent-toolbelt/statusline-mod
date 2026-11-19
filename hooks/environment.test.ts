@@ -11,6 +11,7 @@ test('the custom endpoint rule errs toward the stock API', () => {
   expect(isCustomEndpoint({ ANTHROPIC_BASE_URL: '  ' })).toBe(false)
   expect(isCustomEndpoint({ CLAUDE_CODE_USE_VERTEX: '0' })).toBe(false)
   expect(isCustomEndpoint({ CLAUDE_CODE_USE_VERTEX: 'false' })).toBe(false)
+  expect(isCustomEndpoint({ CLAUDE_CODE_USE_VERTEX: 'off' })).toBe(false)
 })
 
 test('a terminal draws a link only where the list says', () => {

@@ -20,10 +20,11 @@ export function hasTerminalLinks(env: EnvVars): boolean {
   return LINK_TERMINALS.has(env['TERM_PROGRAM'] ?? '')
 }
 
-function isOn(value: string | undefined): boolean {
-  const flag = value?.trim().toLowerCase() ?? ''
+// The values that the client takes for on, after a trim and in any case.
+const ON: ReadonlySet<string> = new Set(['1', 'on', 'true', 'yes'])
 
-  return flag !== '' && flag !== '0' && flag !== 'false'
+function isOn(value: string | undefined): boolean {
+  return ON.has(value?.trim().toLowerCase() ?? '')
 }
 
 // The client treats both hosts as first party.
@@ -33,8 +34,11 @@ function isFirstParty(url: string): boolean {
   return address === 'https://api.anthropic.com' || address === 'https://api.claude.com'
 }
 
-// An empty or unclear value reads as the stock API, so a stray variable does not hide the usage line. No token
-// variable takes part, because reading one would bring a secret into the mod.
+// An empty base URL reads as the stock API, so a stray variable does not hide the usage line. A provider flag is on
+// for the values that the client takes for on, because the mod and the client must agree on where the session's
+// requests go. Where the two still disagree, the engine's answer to `authorize()` is the guard: it hands out no
+// handle for a third-party provider. No token variable takes part, because reading one would bring a secret into
+// the mod.
 export function isCustomEndpoint(env: EnvVars): boolean {
   const base = env['ANTHROPIC_BASE_URL']?.trim() ?? ''
 
