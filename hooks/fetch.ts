@@ -3,7 +3,7 @@ import type { EngineInterface, HttpResponse } from 'claude-code'
 import type { Credential, EnvFacts, UsageFacts, UsageRecord } from '../types/index.d.ts'
 import { nonEmptyText, object, parseJson } from './json.ts'
 import type { Options } from './options.ts'
-import { readUsage, writeUsage } from './state.ts'
+import { readUsage, updateSession, writeUsage } from './state.ts'
 import {
   EMPTY_USAGE, isDue, nextBackoffMs, parseProfile, parseUsage, readRecord, retryAfterMs, storeKey,
 } from './usage.ts'
@@ -162,6 +162,17 @@ async function askUsage(
   await writeUsage($, { ...facts, usage: final })
 }
 
+// The windows that the client measured belong to the login of their measure, and the band prefers them to the
+// fetched ones. An idle session gets no new measure, so they leave with an earlier subscription login, ahead of the
+// write that starts the new facts. The first round of a session finds the kind `none` and drops nothing: the
+// windows that the start read are the present login's.
+async function startOver($: EngineInterface, earlier: Credential, next: UsageFacts): Promise<void> {
+  if (earlier === 'bearer') {
+    await updateSession($, facts => ({ ...facts, liveSession: null, liveWeek: null }))
+  }
+  await writeUsage($, next)
+}
+
 async function runRound($: EngineInterface, options: Options, env: EnvFacts): Promise<void> {
   const facts = await readUsage($)
   // The usage state outlives a reload too, so a round that may not ask empties what an earlier start left there, an
@@ -181,7 +192,7 @@ async function runRound($: EngineInterface, options: Options, env: EnvFacts): Pr
   if (authorization === null || authorization.kind !== 'bearer') {
     // The identity and the numbers of an earlier subscription login must not outlast it.
     if (credential !== facts.credential) {
-      await writeUsage($, { ...EMPTY_USAGE, credential })
+      await startOver($, facts.credential, { ...EMPTY_USAGE, credential })
     }
     return
   }
@@ -191,7 +202,7 @@ async function runRound($: EngineInterface, options: Options, env: EnvFacts): Pr
   // An identity or a record of the earlier login must not stay beside the new one, so both go in one write.
   if (credential !== facts.credential || login.id !== facts.loginId) {
     current = { ...EMPTY_USAGE, credential, loginId: login.id }
-    await writeUsage($, current)
+    await startOver($, facts.credential, current)
   }
   // A round that could not read the config file sees no login change there. Until the profile is asked again, an
   // earlier login's identity would stand beside the new login's numbers, so the profile lives for one interval there.

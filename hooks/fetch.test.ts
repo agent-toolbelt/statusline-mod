@@ -269,6 +269,40 @@ test('a login switch drops the numbers at once', LINE_ON, async ($, on) => {
   await host.clock.advance(5000)
 })
 
+test('a login change drops the windows that the client measured', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  await measureWindow($, 'five_hour', 80)
+  expect(await bandText($)).toContain('5h:80%')
+
+  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"b"}}'
+  host.answers[PROFILE] = ACCOUNT_B
+  await host.clock.advance(10000)
+  const after = await bandText($)
+  expect(after).toContain('5h:23%')
+  expect(after).not.toContain('5h:80%')
+})
+
+test('a change to an API key drops the windows of the subscription login', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  await measureWindow($, 'five_hour', 80)
+  expect(await bandText($)).toContain('5h:80%')
+
+  host.credential = 'api-key'
+  await host.clock.advance(10000)
+  expect(await bandText($)).not.toContain('5h:80%')
+})
+
+test('the first round keeps a window that the client measured before it', LINE_ON, async ($, on) => {
+  // The start's own read of the windows has no answer, so the state holds the measured one alone.
+  const host = fakeHost(on, { ...STOCK, usage: null })
+  await measureWindow($, 'five_hour', 80)
+  await startSession($, host)
+
+  expect(await bandText($)).toContain('5h:80%')
+})
+
 test('a profile that names a second account drops the first one\'s numbers', LINE_ON, async ($, on) => {
   const host = fakeHost(on, STOCK)
   await startSession($, host)
@@ -433,8 +467,9 @@ test('an API key session shows no fetched chip', LINE_ON, async ($, on) => {
   expect(await bandText($)).toContain('Max 20x')
 
   host.credential = 'api-key'
-  await measureWindow($, 'five_hour', 23)
   await host.clock.advance(10000)
+  // The round that meets the new credential drops each window measured before it, so this one comes after.
+  await measureWindow($, 'five_hour', 23)
   const after = await bandText($)
   expect(after).toContain('5h:23%')
   expect(after).not.toContain('Max 20x')
