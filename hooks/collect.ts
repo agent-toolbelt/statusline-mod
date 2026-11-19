@@ -14,8 +14,8 @@ type Request = { fresh: Fresh | null }
 
 const DIRS_ARGS = ['rev-parse', '--git-dir', '--git-common-dir']
 const STASH_ARGS = ['rev-list', '--walk-reflogs', '--count', 'refs/stash']
-// `all` lists each file of an untracked folder, so the count matches what an add would stage. The sync call already
-// counts ahead and behind, and on a long divergence that count alone can use up the status's budget.
+// `all` lists each file of an untracked folder, so the count matches what an add would stage. Counting ahead and
+// behind can be slow on a long divergence, and the sync call has a separate budget for it.
 const STATUS_ARGS = ['status', '--porcelain=v2', '--branch', '--no-ahead-behind', '--untracked-files=all']
 const SYNC_ARGS = ['rev-list', '--count', '--left-right', 'HEAD...@{u}']
 
@@ -89,7 +89,7 @@ async function remoteTrunk($: EngineInterface, commonDir: string, name: string):
   return parseRemoteHead(await readText($, `${commonDir}/refs/remotes/${name}/HEAD`), name)
 }
 
-// Packing the refs leaves symbolic refs as loose files, so the remote heads read with no git call.
+// `git pack-refs` leaves a remote's head as a loose file.
 async function remoteTrunks($: EngineInterface, commonDir: string): Promise<string[]> {
   const names = remoteNames(await readText($, `${commonDir}/config`))
   const trunks = await Promise.all(names.map(name => remoteTrunk($, commonDir, name)))
@@ -103,7 +103,7 @@ async function entryNames($: EngineInterface, dir: string): Promise<ReadonlySet<
   return new Set(entries.map(entry => entry.name))
 }
 
-// The folder above a submodule's shared git directory is `modules`, so the checkout's own folder names it.
+// For a submodule `commonDirName` would answer `modules`.
 async function localName(
   $: EngineInterface, cwd: string, timeoutMs: number, commonDir: string,
 ): Promise<string | null> {
@@ -121,12 +121,9 @@ async function readGit(
   $: EngineInterface, cwd: string, timeoutMs: number, dirs: GitDirs, outputs: Outputs, remote: string | null,
 ): Promise<GitFacts> {
   const status = outputs.status === null ? null : parseStatus(outputs.status)
-  // A status that failed leaves the branch to the HEAD file, and to the ref store where a reftable repository keeps
-  // only a placeholder in that file.
   const branch = status === null
     ? parseHead(await readText($, `${dirs.gitDir}/HEAD`)) ?? (await refsBranch($, cwd, timeoutMs))
     : status.branch
-  // With no status a conflict would read as a plain merge, so the index is asked for its unmerged paths.
   const hasUnmerged = status === null ? await hasUnmergedIndex($, cwd, timeoutMs) : status.hasUnmerged
   const [trunks, markers] = await Promise.all([remoteTrunks($, dirs.commonDir), entryNames($, dirs.gitDir)])
   const linked = remote === null ? null : parseRemote(remote)

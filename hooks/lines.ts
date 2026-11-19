@@ -153,7 +153,7 @@ export function placeChips(place: PlaceFacts | null, home: string | null, hasLin
   if (git === null) {
     return [cwdChip(cwd, home, 'cyan')]
   }
-  // Each chip after the identity comes from a read of its own, so a branch that could not be read hides none of them.
+  // Each chip after the identity comes from a separate read, so a branch that could not be read hides none of them.
   const href = hasLinks && git.webUrl !== null ? git.webUrl : undefined
   const identity = branch === null ? cwdChip(cwd, home, 'cyan') : branchChip(git, branch, false, href)
 

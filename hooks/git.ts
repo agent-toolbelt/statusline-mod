@@ -160,7 +160,7 @@ export function parseHead(text: string): string | null {
   const head = text.trim()
   if (head.startsWith(HEADS_PREFIX)) {
     const name = head.slice(HEADS_PREFIX.length)
-    // A reftable repository keeps this placeholder in the file.
+    // `.invalid` is what a reftable repository writes here, because its refs live in tables.
     return name === '' || name === '.invalid' ? null : name
   }
   return /^[0-9a-f]{40,}$/i.test(head) ? 'HEAD' : null
@@ -202,7 +202,6 @@ export function remoteNames(config: string): string[] {
   return names
 }
 
-// Only the remote's own prefix comes off, so a trunk such as `release/1.0` stays one name.
 export function parseRemoteHead(text: string, remote: string): string | null {
   const head = text.trim()
   const target = head.startsWith('ref: ') ? head.slice('ref: '.length) : ''
@@ -211,12 +210,15 @@ export function parseRemoteHead(text: string, remote: string): string | null {
   return target.startsWith(prefix) ? target.slice(prefix.length) : null
 }
 
-// Git keeps a submodule's repository in `.git/modules`, or in `worktrees/<name>/modules` for a superproject's linked
-// worktree.
 export function isSubmoduleDir(commonDir: string): boolean {
   const parts = commonDir.split('/')
 
-  return parts.some((part, at) => part === 'modules' && (parts[at - 1] === '.git' || parts[at - 2] === 'worktrees'))
+  return parts.some((part, at) => {
+    const isInGitDir = parts[at - 1] === '.git'
+    const isInLinkedWorktree = parts[at - 2] === 'worktrees'
+
+    return part === 'modules' && (isInGitDir || isInLinkedWorktree)
+  })
 }
 
 // A linked worktree's folder can have any name, so the folder that holds the shared git directory names the
