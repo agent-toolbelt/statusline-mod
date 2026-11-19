@@ -4,7 +4,7 @@ import type { Engine } from 'claude-code/testing'
 
 import type { EnvFacts, UsageFacts, UsageRecord } from '../types/index.d.ts'
 import type { FakeHost, HostOptions } from './testing.ts'
-import { bandChips, fakeHost, startSession } from './testing.ts'
+import { bandChips, fakeHost, rewrite, startSession } from './testing.ts'
 import { storeKey } from './usage.ts'
 
 const PROFILE = 'https://api.anthropic.com/api/oauth/profile'
@@ -324,7 +324,7 @@ test('a login switch drops the numbers at once', LINE_ON, async ($, on) => {
   expect(before).toContain('5h:23%')
   expect(before).toContain('Max 20x')
 
-  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"b"}}'
+  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b"}}')
   host.answers[PROFILE] = { ...ACCOUNT_B, delayMs: 5000 }
   await host.clock.advance(10000)
   const after = await bandText($)
@@ -343,7 +343,7 @@ test('a login change whose start over did not land shows no figure of the earlie
   await startSession($, host)
   expect(await bandText($)).toContain('5h:23%')
 
-  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"b"}}'
+  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b"}}')
   host.answers[USAGE] = { status: 500, text: '' }
   isRefused = true
   await host.clock.advance(10000)
@@ -358,7 +358,7 @@ test('a login change drops the windows that the client measured', LINE_ON, async
   await measureWindow($, 'five_hour', 80)
   expect(await bandText($)).toContain('5h:80%')
 
-  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"b"}}'
+  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b"}}')
   host.answers[PROFILE] = ACCOUNT_B
   await host.clock.advance(10000)
   const after = await bandText($)
@@ -466,7 +466,7 @@ test('a login to a different organization of the account drops the numbers', LIN
   await startSession($, host)
   expect(await bandText($)).toContain('5h:23%')
 
-  host.files[CONFIG] = '{"oauthAccount":{"accountUuid":"u-1","organizationUuid":"o-2"}}'
+  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"u-1","organizationUuid":"o-2"}}')
   host.answers[PROFILE] = { ...ORGANIZATION_2, delayMs: 5000 }
   await host.clock.advance(10000)
   expect(await bandText($)).not.toContain('5h:23%')

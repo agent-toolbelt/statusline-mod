@@ -70,10 +70,15 @@ export type Request = {
 }
 
 export type FakeHost = {
+  // Called after each file read, so a test can change a file between two parts of one read.
+  afterRead: (path: string) => void
   // What `agent.list` answers, read at each call.
   agents: AgentInfo[]
   // The answers of `http.fetch` by address, read at each call.
   answers: Record<string, HttpAnswer>
+  // The time of each file's last rewrite by a test, which `fs.stat` answers as its change time. A file that no test
+  // rewrote has the change time 0.
+  changes: Record<string, number>
   clock: MockClock
   // What `session.authorize` answers, read at each call.
   credential: Kind | null
@@ -108,6 +113,9 @@ export type FakeHost = {
 }
 
 const NO_TOKENS: SessionUsage = { context: { window: 1000000 }, rateLimits: [], startedAt: CLOCK_START }
+
+// The engine refuses a read whose answer would be larger, with or without a length.
+const READ_LIMIT_BYTES = 4194304
 
 // A path with no file of the test gets no answer, so the call rejects as it does for a missing file.
 function fileBytes(files: Readonly<Record<string, string>>, path: string): Uint8Array {
@@ -151,8 +159,10 @@ function ranWith(stdout: string): ProcessRunResult {
 export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
   const clock = mock.clock(on, { now: CLOCK_START })
   const host: FakeHost = {
+    afterRead: () => undefined,
     agents: [...(options.agents ?? [])],
     answers: { ...options.answers },
+    changes: {},
     clock,
     credential: options.credential ?? null,
     cwd: options.cwd ?? null,
@@ -296,7 +306,7 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
     on('session.info', () => ({ value: { transcriptPath } }))
   }
   on('fs.stat', (_, e) => ({
-    value: { isLink: false, kind: 'file', mtimeMs: 0, size: fileBytes(files, e.path).length },
+    value: { isLink: false, kind: 'file', mtimeMs: host.changes[e.path] ?? 0, size: fileBytes(files, e.path).length },
   }))
   on('fs.read', async (_, e) => {
     host.reads.push(e.path)
@@ -306,11 +316,23 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
     }
     const start = e.offset ?? 0
     const end = e.length === undefined ? bytes.length : start + e.length
+    const range = bytes.subarray(start, end)
+    if (range.length > READ_LIMIT_BYTES) {
+      throw new Error(`a read of ${range.length} bytes from ${e.path}`)
+    }
+    const text = new TextDecoder().decode(range)
+    host.afterRead(e.path)
 
-    return { value: new TextDecoder().decode(bytes.subarray(start, end)) }
+    return { value: text }
   })
 
   return host
+}
+
+// A file written as the client writes one: the text and the change time move together.
+export function rewrite(host: FakeHost, path: string, text: string): void {
+  host.files[path] = text
+  host.changes[path] = host.clock.now()
 }
 
 export async function startSession($: Engine, host: FakeHost): Promise<void> {
