@@ -1,8 +1,9 @@
 import type { GitFacts, PlaceFacts, SessionFacts } from '../types/index.d.ts'
-import { fitLine } from './fit.ts'
+import { cellWidth, fitLine } from './fit.ts'
 import { displayPath, formatDuration, formatTokens, modelLabel } from './format.ts'
-import type { Chip, Color } from './palette.ts'
+import type { Chip, Color, Span } from './palette.ts'
 import { fillColor, span } from './palette.ts'
+import type { Meter, SpendMeter, UsageView } from './usage.ts'
 
 export const SESSION_DROP: readonly string[] = ['cache', 'cache_age', 'effort']
 
@@ -161,8 +162,102 @@ export function placeChips(place: PlaceFacts | null, home: string | null, hasLin
     .filter(chip => chip !== null)
 }
 
+export const USAGE_DROP: readonly string[] = [
+  'usage_plan', 'usage_account', 'usage_spend', 'usage_fable', 'usage_week', 'usage_session',
+]
+
+export const USAGE_GLYPH: Span = span('⌁ ', 'comment')
+
+const ACCOUNT_LENGTH = 32
+
+// The windows matter more than the address, so the address gives way at 32 characters. A text that draws nothing
+// gets no chip, or the line would show a separator with nothing beside it.
+function accountChip(email: string | null): Chip | null {
+  const label = span([...(email?.trim() ?? '')].slice(0, ACCOUNT_LENGTH).join(''), 'magenta')
+
+  return cellWidth(label.text) > 0 ? { name: 'usage_account', spans: [label] } : null
+}
+
+function planChip(plan: string | null): Chip | null {
+  const label = span(plan ?? '', 'magenta')
+
+  return cellWidth(label.text) > 0 ? { name: 'usage_plan', spans: [label] } : null
+}
+
+// Numbers older than two intervals may no longer match the account, so they lose the fill color that marks a share as
+// current.
+function meterColor(isStale: boolean, percent: number): Color {
+  return isStale ? 'comment' : fillColor(percent)
+}
+
+function share(percent: number): string {
+  return `${Math.max(Math.round(percent), 0)}%`
+}
+
+function countdown(resetsAt: number | null, now: number): Span[] {
+  return resetsAt !== null && resetsAt > now ? [span(` (${formatDuration(resetsAt - now)})`, 'comment')] : []
+}
+
+function windowChip(name: string, label: string, meter: Meter | null, now: number): Chip | null {
+  if (meter === null) {
+    return null
+  }
+  const spans = [
+    span(`${label}:`, 'comment'),
+    span(share(meter.percent), meterColor(meter.isStale, meter.percent)),
+    ...countdown(meter.resetsAt, now),
+  ]
+
+  return { name, spans }
+}
+
+function dollars(cents: number): string {
+  return `$${Math.max(Math.round(cents / 100), 0)}`
+}
+
+// A zero limit with no reported share leaves nothing to measure the amounts against.
+function spendChip(spend: SpendMeter | null, now: number): Chip | null {
+  if (spend === null || spend.percent === null) {
+    return null
+  }
+  const { limitCents, percent, usedCents } = spend
+  const color = meterColor(spend.isStale, percent)
+  const meter = usedCents === null || limitCents === null
+    ? [span(share(percent), color)]
+    : [
+      span(dollars(usedCents), color),
+      span('/', 'comment'),
+      span(dollars(limitCents), color),
+      span(' (', 'comment'),
+      span(share(percent), color),
+      span(')', 'comment'),
+    ]
+
+  return { name: 'usage_spend', spans: [span('spend:', 'comment'), ...meter, ...countdown(spend.resetsAt, now)] }
+}
+
+export function usageChips(view: UsageView, now: number): Chip[] {
+  return [
+    accountChip(view.email),
+    planChip(view.plan),
+    windowChip('usage_session', '5h', view.session, now),
+    windowChip('usage_week', '7d', view.week, now),
+    windowChip('usage_fable', 'fable', view.fable, now),
+    spendChip(view.spend, now),
+  ].filter(chip => chip !== null)
+}
+
+// A hidden or dropped first chip must not take the glyph with it, so the glyph joins the line after the fit, which
+// leaves room for it.
 export function composeLine(
   chips: readonly Chip[], hidden: ReadonlySet<string>, maxWidth: number | undefined, dropOrder: readonly string[],
+  glyph?: Span,
 ): Chip[] {
-  return fitLine(chips.filter(chip => !hidden.has(chip.name)), maxWidth, dropOrder)
+  const width = glyph === undefined || maxWidth === undefined ? maxWidth : maxWidth - cellWidth(glyph.text)
+  const kept = fitLine(chips.filter(chip => !hidden.has(chip.name)), width, dropOrder)
+  const [first, ...rest] = kept
+  if (glyph === undefined || first === undefined) {
+    return kept
+  }
+  return [{ ...first, spans: [glyph, ...first.spans] }, ...rest]
 }

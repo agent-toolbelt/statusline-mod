@@ -1,9 +1,12 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { GitFacts, PlaceFacts, SessionFacts } from '../types/index.d.ts'
-import { composeLine, PLACE_DROP, placeChips, SESSION_DROP, sessionChips } from './lines.ts'
+import {
+  composeLine, PLACE_DROP, placeChips, SESSION_DROP, sessionChips, USAGE_DROP, USAGE_GLYPH, usageChips,
+} from './lines.ts'
 import type { Chip, Color } from './palette.ts'
 import { EMPTY_SESSION } from './state.ts'
+import type { UsageView } from './usage.ts'
 
 function facts(known: Partial<SessionFacts>): SessionFacts {
   return { ...EMPTY_SESSION, ...known }
@@ -29,6 +32,13 @@ function gitFacts(known: Partial<GitFacts>): GitFacts {
 }
 
 const OUTSIDE: PlaceFacts = { cwd: '/home/u/projects/app', git: null, isMissing: false, remote: null }
+
+function usageView(known: Partial<UsageView>): UsageView {
+  return { email: null, fable: null, plan: null, session: null, spend: null, week: null, ...known }
+}
+
+const SESSION_23 = { isStale: false, percent: 23, resetsAt: null }
+const MAX = usageView({ email: 'a@example.com', plan: 'Max 20x', session: SESSION_23 })
 
 function textOf(chips: readonly Chip[], name: string): string | undefined {
   return chips.find(chip => chip.name === name)?.spans.map(part => part.text).join('')
@@ -148,4 +158,36 @@ test('a missing directory shows its identity in red and no count', () => {
   expect(textOf(gone, 'git_files')).toBeUndefined()
   expect(textOf(bare, 'cwd')).toBe('⌂ ~/projects/app')
   expect(colorsOf(bare, 'cwd')).toEqual(['red'])
+})
+
+test('the glyph rides on the first chip that stays', () => {
+  const chips = usageChips(MAX, 0)
+  const shown = composeLine(chips, new Set(['usage_account']), undefined, USAGE_DROP, USAGE_GLYPH)
+
+  expect(shown[0]?.name).toBe('usage_plan')
+  expect(shown[0]?.spans[0]).toEqual(USAGE_GLYPH)
+  // `Max 20x │ 5h:23%` is 16 cells, and the glyph takes two more.
+  expect(composeLine(chips, new Set(['usage_account']), 17, USAGE_DROP, USAGE_GLYPH).map(chip => chip.name))
+    .toEqual(['usage_session'])
+})
+
+test('a budget below zero draws nothing', () => {
+  expect(composeLine(usageChips(MAX, 0), new Set(), 1, USAGE_DROP, USAGE_GLYPH)).toEqual([])
+})
+
+test('the account chip holds 32 characters and no control character', () => {
+  const long = usageView({ email: 'abcdefghijklmnopqrstuvwxyz0123456789@example.com', session: SESSION_23 })
+  const blank = usageView({ email: '  ', session: SESSION_23 })
+  const controls = usageView({ email: '\u{1}\u{7}\u{1b}', session: SESSION_23 })
+
+  expect(textOf(usageChips(long, 0), 'usage_account')).toBe('abcdefghijklmnopqrstuvwxyz012345')
+  expect(usageChips(blank, 0).map(chip => chip.name)).toEqual(['usage_session'])
+  expect(usageChips(controls, 0).map(chip => chip.name)).toEqual(['usage_session'])
+})
+
+test('the spend chip shows dollars and its reset', () => {
+  // Eleven days after the clock's zero.
+  const spend = { isStale: false, limitCents: 5000, percent: 24, resetsAt: 950400000, usedCents: 1200 }
+
+  expect(textOf(usageChips(usageView({ spend }), 0), 'usage_spend')).toBe('spend:$12/$50 (24%) (11d)')
 })
