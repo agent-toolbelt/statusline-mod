@@ -45,15 +45,19 @@ export function parseSync(output: string): { ahead: number; behind: number } | n
   return ahead === undefined || behind === undefined ? null : { ahead: count(ahead), behind: count(behind) }
 }
 
-// The scp form `[user@]host:path`. A single letter before the colon is a drive of a Windows path.
-const SCP = /^(?:[^@/]+@)?([^/:]+):(.*)$/
+// The scp form `[user@]host:path`. A single letter before the colon is a drive of a Windows path. A host holds no
+// `@`, so an address with a second one gives no link, and no part of its user reaches the band.
+const SCP = /^(?:[^@/]+@)?([^/:@]+):(.*)$/
+
+// A `file://` address can name a server too, and a file share has no web page.
+const WEB_SCHEMES: ReadonlySet<string> = new Set(['git:', 'http:', 'https:', 'ssh:'])
 
 function hostAndPath(address: string): { host: string; path: string } | null {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(address)) {
     try {
       const url = new URL(address)
 
-      return { host: url.hostname.toLowerCase(), path: url.pathname }
+      return WEB_SCHEMES.has(url.protocol) ? { host: url.hostname.toLowerCase(), path: url.pathname } : null
     } catch {
       return null
     }

@@ -53,6 +53,8 @@ test('a remote address gives a web address with no credential', () => {
   expect(parseRemote('https://user:token@github.com/acme/app')).toEqual(app)
   expect(parseRemote('ssh://git@github.com:2222/acme/app.git')).toEqual(app)
   expect(parseRemote('/srv/git/app.git')).toBeNull()
+  expect(parseRemote('file://server/share/app.git')).toBeNull()
+  expect(parseRemote('a@b@github.com:acme/app')).toBeNull()
 })
 
 test('a remote\'s name of the config never leaves the git directory', () => {
