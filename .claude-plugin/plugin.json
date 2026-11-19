@@ -6,6 +6,7 @@
   "license": "MIT",
   "types": "./types/index.d.ts",
   "keywords": ["agents", "cache", "context", "git", "statusline", "usage"],
+  "network": { "hosts": ["api.anthropic.com"] },
   "userConfig": {
     "agent_rows": {
       "type": "boolean",
