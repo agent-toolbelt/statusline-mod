@@ -27,11 +27,23 @@ function unset(value: Promise<string | undefined>): Promise<string | undefined> 
   return value.catch(() => undefined)
 }
 
+// A variable that cannot be read may still name a gateway. Read as unset, it would pass the session for one on the
+// stock API, and a usage round would send the client's credential to api.anthropic.com. null stands for such a read.
+async function readEndpointVars($: EngineInterface): Promise<EnvVars | null> {
+  try {
+    return {
+      ANTHROPIC_BASE_URL: await $.env.get('ANTHROPIC_BASE_URL'),
+      CLAUDE_CODE_USE_BEDROCK: await $.env.get('CLAUDE_CODE_USE_BEDROCK'),
+      CLAUDE_CODE_USE_VERTEX: await $.env.get('CLAUDE_CODE_USE_VERTEX'),
+    }
+  } catch {
+    return null
+  }
+}
+
 async function readEnvironment($: EngineInterface): Promise<EnvFacts> {
+  const endpoint = await readEndpointVars($)
   const vars: EnvVars = {
-    ANTHROPIC_BASE_URL: await unset($.env.get('ANTHROPIC_BASE_URL')),
-    CLAUDE_CODE_USE_BEDROCK: await unset($.env.get('CLAUDE_CODE_USE_BEDROCK')),
-    CLAUDE_CODE_USE_VERTEX: await unset($.env.get('CLAUDE_CODE_USE_VERTEX')),
     CLAUDE_CONFIG_DIR: await unset($.env.get('CLAUDE_CONFIG_DIR')),
     FORCE_COLOR: await unset($.env.get('FORCE_COLOR')),
     FORCE_HYPERLINK: await unset($.env.get('FORCE_HYPERLINK')),
@@ -46,7 +58,7 @@ async function readEnvironment($: EngineInterface): Promise<EnvFacts> {
     hasColor: hasColor(vars),
     hasTerminalLinks: hasTerminalLinks(vars),
     home: homeDir(vars),
-    isCustomEndpoint: isCustomEndpoint(vars),
+    isCustomEndpoint: endpoint === null || isCustomEndpoint(endpoint),
   }
 }
 

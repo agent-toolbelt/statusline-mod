@@ -97,6 +97,22 @@ test('no request leaves from a custom endpoint', LINE_ON, async ($, on) => {
   expect(host.requests).toEqual([])
 })
 
+test('no request leaves when the base URL cannot be read', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...STOCK, unreadableEnv: ['ANTHROPIC_BASE_URL'] })
+  await startSession($, host)
+
+  expect(host.requests).toEqual([])
+})
+
+test('no request leaves while the state holds no environment', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, GATEWAY)
+  // The write of the environment does not land, so the state keeps its first value.
+  on('state.set', (_, e, next) => (e.key === 'env' ? { value: { isSet: false, version: 0 } } : next(e)))
+  await startSession($, host)
+
+  expect(host.requests).toEqual([])
+})
+
 test('no request leaves for an API key', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...STOCK, credential: 'api-key' })
   await startSession($, host)

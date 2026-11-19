@@ -50,6 +50,8 @@ export type HostOptions = {
   remote?: string
   // null leaves `session.info` without an answer, so the call rejects.
   transcriptPath?: string | null
+  // The variables whose read has no answer, so the call rejects.
+  unreadableEnv?: readonly string[]
   // null leaves `session.usage` without an answer, so the call rejects.
   usage?: SessionUsage | null
 }
@@ -171,7 +173,15 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
   const { remote, transcriptPath = '', usage = NO_TOKENS } = options
   const exists = (path: string) =>
     files[path] !== undefined || host.dirs.has(path) || children([...Object.keys(files), ...host.dirs], path).size > 0
-  mock.env(on, options.env ?? {})
+  const env = options.env ?? {}
+  const unreadable = new Set(options.unreadableEnv)
+  // `mock.env` answers each name, and a read rejects only where no hook answers it.
+  on('env.get', (_, e) => {
+    if (unreadable.has(e.name)) {
+      throw new Error(`no read of ${e.name}`)
+    }
+    return { value: env[e.name] }
+  })
 
   // The engine keeps a value as JSON, so a reader never holds the object that the writer passed.
   on('store.get', (_, e) => ({ value: host.store.get(e.key) }))

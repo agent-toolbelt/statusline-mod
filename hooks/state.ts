@@ -19,13 +19,14 @@ export const EMPTY_SESSION: SessionFacts = {
   model: null,
 }
 
-// The facts of an empty environment, until the start work has read the real one.
-const EMPTY_ENV: EnvFacts = {
+// The facts until the start work has written the real ones. A usage round that runs before that write, or after one
+// that failed, must not take a gateway session for one on the stock API, so the endpoint reads as custom.
+const UNREAD_ENV: EnvFacts = {
   configPath: null,
   hasColor: true,
   hasTerminalLinks: false,
   home: null,
-  isCustomEndpoint: false,
+  isCustomEndpoint: true,
 }
 
 const EMPTY_AGENTS: AgentFacts = { levels: {}, places: {} }
@@ -40,7 +41,7 @@ const USAGE = { plugin: 'statusline-mod', key: 'usage' } as const
 // The engine's module scan takes a state call only for an atom that the file of the call declares, so each read and
 // write of the state goes through this file.
 const agents = atom(AGENTS, EMPTY_AGENTS)
-const env = atom(ENV, EMPTY_ENV)
+const env = atom(ENV, UNREAD_ENV)
 const now = atom(NOW, 0)
 const place = atom(PLACE, null)
 const session = atom(SESSION, EMPTY_SESSION)
