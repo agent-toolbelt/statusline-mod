@@ -44,13 +44,14 @@ function stepSeed(row: Json, lastStepAt: number): Seed {
 }
 
 // A step that wrote no cache still runs on the lifetime of the write before it, so the walk goes on past the step
-// until it meets a write.
+// until it meets a write. A failed request leaves an assistant row with a usage of zeros. Taken for the last step, it
+// would show an empty cache and an age that starts at the error, so the walk passes over it.
 function parseTail(text: string, isCut: boolean): Scan {
   const lines = text.split('\n')
   let seed: Seed | null = null
   for (let at = lines.length - 1; at >= (isCut ? 1 : 0); at -= 1) {
     const row = object(parseJson(lines[at] ?? ''))
-    if (row === null || row['isSidechain'] === true) {
+    if (row === null || row['isApiErrorMessage'] === true || row['isSidechain'] === true) {
       continue
     }
     if (seed === null) {

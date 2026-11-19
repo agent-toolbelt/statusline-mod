@@ -45,6 +45,26 @@ test('the seed takes the last main row and walks back for the lifetime', async (
   })
 })
 
+test('a transcript that ends in a row of an API error gives the seed of the request before it', async () => {
+  const text = [
+    '{"type":"assistant","timestamp":"2026-11-18T10:00:00.000Z","message":{"role":"assistant",' +
+      '"usage":{"input_tokens":2,"cache_read_input_tokens":900,"cache_creation_input_tokens":500,' +
+      '"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":500}}}}',
+    '{"type":"assistant","timestamp":"2026-11-18T10:02:00.000Z","isApiErrorMessage":true,' +
+      '"message":{"role":"assistant","usage":{"input_tokens":0,"cache_read_input_tokens":0,' +
+      '"cache_creation_input_tokens":0}}}',
+  ].join('\n')
+
+  expect(await readSeed(fileHost(text), '/session.jsonl')).toEqual({
+    cacheCreation: 500,
+    cacheRead: 900,
+    cacheTtlMs: 3600000,
+    effort: null,
+    input: 2,
+    lastStepAt: 1794996000000,
+  })
+})
+
 test('a tail that starts inside a row grows until it holds one', async () => {
   const row = '{"type":"assistant","timestamp":"2026-11-18T10:00:00.000Z","message":{"role":"assistant",' +
     `"content":[{"type":"text","text":"${'a'.repeat(100 * 1024)}"}]}}`
