@@ -133,6 +133,24 @@ test('a resume inside the process is seeded from the transcript that the event n
   expect(await bandChips($)).toContain('cache_age:3m20s')
 })
 
+test('a resume does not wait for its transcript', async ($, on) => {
+  // The read answers one second after the clock's start, 200 seconds after this row.
+  const row = '{"type":"assistant","timestamp":"2026-11-18T10:00:01.000Z","message":{"role":"assistant",' +
+    '"usage":{"input_tokens":2,"cache_read_input_tokens":900,"cache_creation_input_tokens":0}}}\n'
+  const host = fakeHost(on, { files: { [TRANSCRIPT]: row }, readDelayMs: 1000 })
+  await startSession($, host)
+  let isAnswered = false
+  const resume = $.classic.SessionStart({ source: 'resume', transcript_path: TRANSCRIPT }).then(() => {
+    isAnswered = true
+  })
+  await host.clock.settle()
+  expect(isAnswered).toBe(true)
+
+  await host.clock.advance(1000)
+  await resume
+  expect(await bandChips($)).toContain('cache_age:3m20s')
+})
+
 test('a late seed does not replace a newer step', async ($, on) => {
   const older = '{"type":"assistant","timestamp":"2026-11-18T10:00:00.000Z","message":{"role":"assistant",' +
     '"usage":{"input_tokens":90,"cache_read_input_tokens":10,"cache_creation_input_tokens":0}}}\n'
