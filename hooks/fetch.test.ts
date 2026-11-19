@@ -295,12 +295,24 @@ test('a change to an API key drops the windows of the subscription login', LINE_
 })
 
 test('the first round keeps a window that the client measured before it', LINE_ON, async ($, on) => {
-  // The start's own read of the windows has no answer, so the state holds the measured one alone.
-  const host = fakeHost(on, { ...STOCK, usage: null })
-  await measureWindow($, 'five_hour', 80)
+  // The round waits one second in its read of the config file, and the window arrives in that second.
+  const host = fakeHost(on, { ...STOCK, readDelayMs: 1000, usage: null })
   await startSession($, host)
+  await measureWindow($, 'five_hour', 80)
+  await host.clock.advance(1000)
 
   expect(await bandText($)).toContain('5h:80%')
+})
+
+test('a start drops a window that the state held before it', LINE_ON, async ($, on) => {
+  // The start's own read of the windows has no answer, so nothing measures a window after the start.
+  const host = fakeHost(on, { ...STOCK, usage: null })
+  await measureWindow($, 'five_hour', 45)
+  await startSession($, host)
+  const after = await bandText($)
+
+  expect(after).toContain('5h:23%')
+  expect(after).not.toContain('5h:45%')
 })
 
 test('a profile that names a second account drops the first one\'s numbers', LINE_ON, async ($, on) => {

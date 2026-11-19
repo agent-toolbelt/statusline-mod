@@ -173,6 +173,9 @@ async function startWork($: EngineInterface, options: Options): Promise<void> {
   await writeEnv($, env).catch(() => undefined)
   startTick($, options, env)
   void readSessionPlace($, options.gitTimeoutMs).catch(() => undefined)
+  // The two windows outlive a reload, and after one the mod cannot name the login that they were measured for. A
+  // window in the state is thus one that the engine reported since this start.
+  await updateSession($, facts => ({ ...facts, liveSession: null, liveWeek: null })).catch(() => undefined)
   void usageRound($, options, env).catch(() => undefined)
   await fillSession($, async () => (await $.session.info()).transcriptPath, orderedIn)
   await tick($)
