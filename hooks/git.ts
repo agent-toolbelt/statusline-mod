@@ -52,6 +52,11 @@ const SCP = /^(?:[^@/]+@)?([^/:@]+):(.*)$/
 // A `file://` address can name a server too, and a file share has no web page.
 const WEB_SCHEMES: ReadonlySet<string> = new Set(['git:', 'http:', 'https:', 'ssh:'])
 
+// Git reads `transport::address` as a call of a remote helper. The scp form would take the transport for a host and
+// the nested address, its user and token included, for a path. Git allows letters and digits in a transport's name,
+// and `+`, `-` and `.` after the first character.
+const HELPER = /^[a-z0-9][a-z0-9+.-]*::/i
+
 function hostAndPath(address: string): { host: string; path: string } | null {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(address)) {
     try {
@@ -61,6 +66,9 @@ function hostAndPath(address: string): { host: string; path: string } | null {
     } catch {
       return null
     }
+  }
+  if (HELPER.test(address)) {
+    return null
   }
   const scp = SCP.exec(address)
   const host = scp?.[1]

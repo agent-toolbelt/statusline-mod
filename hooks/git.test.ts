@@ -55,6 +55,7 @@ test('a remote address gives a web address with no credential', () => {
   expect(parseRemote('/srv/git/app.git')).toBeNull()
   expect(parseRemote('file://server/share/app.git')).toBeNull()
   expect(parseRemote('a@b@github.com:acme/app')).toBeNull()
+  expect(parseRemote('hg::https://user:tok@example.org/team/app')).toBeNull()
 })
 
 test('a remote\'s name of the config never leaves the git directory', () => {
