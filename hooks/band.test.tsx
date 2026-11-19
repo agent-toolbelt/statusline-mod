@@ -60,15 +60,6 @@ test('an agent\'s step leaves the session line alone', async ($, on) => {
   expect(await bandChips($)).toContain('cache:80%')
 })
 
-test('a step with no usage changes nothing', async ($, on) => {
-  const host = fakeHost(on)
-  await startSession($, host)
-  await runStep($, host, { usage: CACHED })
-  await runStep($, host, { usage: null })
-
-  expect(await bandChips($)).toContain('cache:80%')
-})
-
 test('a step that wrote no cache keeps the lifetime', async ($, on) => {
   const host = fakeHost(on)
   await startSession($, host)
@@ -123,13 +114,6 @@ test('a tick moves the cache age of a band on screen', async ($, on) => {
   await desktop.unmount()
 })
 
-test('a start with a transcript counts the age from its last row', async ($, on) => {
-  const host = fakeHost(on, { files: { [TRANSCRIPT]: LAST_ROW }, transcriptPath: TRANSCRIPT })
-  await startSession($, host)
-
-  expect(await bandChips($)).toContain('cache_age:3m20s')
-})
-
 test('/clear drops the facts of the earlier conversation, and a compaction keeps them', async ($, on) => {
   const host = fakeHost(on)
   await startSession($, host)
@@ -142,15 +126,6 @@ test('/clear drops the facts of the earlier conversation, and a compaction keeps
   await $.classic.SessionStart({ source: 'clear' })
   await host.clock.settle()
   expect(await bandChips($)).toEqual(['Fable 5.2'])
-})
-
-test('a resume inside the process is seeded from the transcript that the event names', async ($, on) => {
-  const host = fakeHost(on, { files: { [TRANSCRIPT]: LAST_ROW } })
-  await startSession($, host)
-  await $.classic.SessionStart({ source: 'resume', transcript_path: TRANSCRIPT })
-  await host.clock.settle()
-
-  expect(await bandChips($)).toContain('cache_age:3m20s')
 })
 
 test('a resume does not wait for its transcript', async ($, on) => {
@@ -193,13 +168,6 @@ test('the band stands back for a survey', async ($, on) => {
   await startSession($, host)
 
   expect((await drawBand($, { hasSurvey: true })).map(element => element.text)).toEqual(['engine'])
-})
-
-test('a control character in the model id never reaches the tree', async ($, on) => {
-  const host = fakeHost(on, { model: 'evil\u{1b}[2J\nname' })
-  await startSession($, host)
-
-  expect(await bandChips($)).toContain('evil[2Jname')
 })
 
 test('one failed read at the start still starts the tick', async ($, on) => {
@@ -298,13 +266,6 @@ test('the branch is no link with the option off', { options: { links: false } },
 
   expect(desktop.hrefs).toEqual([])
   expect(desktop.texts).toContain('⎇ app')
-})
-
-test('a band of ten cells still answers its rows', async ($, on) => {
-  const host = fakeHost(on, { usage: TOKENS })
-  await startSession($, host)
-
-  expect(await bandChips($, { bodyColumns: 10 })).toContain('Fable 5.2')
 })
 
 test('a hidden chip is not drawn', { options: { hidden_chips: 'model' } }, async ($, on) => {

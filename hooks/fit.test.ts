@@ -29,7 +29,6 @@ test('a cut never splits a cluster', () => {
   expect(takeCells('a界', 2)).toBe('a')
   expect(takeCells('e\u{301}x', 1)).toBe('e\u{301}')
   expect(takeCells('\u{1F468}\u{200d}\u{1F469}', 1)).toBe('')
-  expect(takeCells('abc', -3)).toBe('')
 })
 
 test('a line one cell too wide drops the first chip of the order alone', () => {

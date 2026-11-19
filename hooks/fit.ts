@@ -51,9 +51,6 @@ export function cellWidth(text: string): number {
 }
 
 export function takeCells(text: string, cells: number): string {
-  if (cells < 1) {
-    return ''
-  }
   let kept = ''
   let used = 0
   for (const { segment } of GRAPHEMES.segment(text)) {

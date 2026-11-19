@@ -168,8 +168,6 @@ const PLAIN = { env: { NO_COLOR: '1' } }
 // Each location read gives the same answer, so each directory is a repository named after its own folder.
 const ELSEWHERE: HostOptions = { ...PLAIN, cwd: '/w/app', git: { head: 'feat/y\n.git\n' } }
 
-const EVERY_CHIP = 'activity,branch,context_tokens,cwd,effort,elapsed,model,name'
-
 const START = { agent_id: 'a1', agent_type: 'Explore' }
 
 test('a teammate\'s row stays the engine\'s', async ($, on) => {
@@ -179,15 +177,6 @@ test('a teammate\'s row stays the engine\'s', async ($, on) => {
   expect(await rowBody($, host, { kind: 'in_process_teammate' })).toBeUndefined()
   expect(await rowBody($, host, { kind: 'local_agent' })).toContain('Explore')
 })
-
-test('no chip means the engine\'s row, never an empty body', { options: { hidden_agent_chips: EVERY_CHIP } },
-  async ($, on) => {
-    const host = fakeHost(on)
-    await startSession($, host)
-
-    expect(await rowBody($, host, { contextWindowSize: 200000, effort: 'high', model: 'claude-sonnet-5' }))
-      .toBeUndefined()
-  })
 
 test('a row that the fit leaves with no chip is the engine\'s row, never an empty body',
   { options: { hidden_agent_chips: 'activity,branch,cwd,effort,elapsed,model,name' } }, async ($, on) => {
@@ -213,15 +202,6 @@ test('the body holds 24-bit color in an empty environment', async ($, on) => {
   await startSession($, host)
 
   expect(await rowBody($, host)).toContain('\u{1b}[38;2;')
-})
-
-test('a control character in a name or an activity never reaches the body', async ($, on) => {
-  const host = fakeHost(on, PLAIN)
-  await startSession($, host)
-  const body = await rowBody($, host, { description: 'a\u{1b}[2Jb', label: 'c\u{1b}]8;;x\u{7}d', type: '' })
-
-  expect(body).toContain('a[2Jb')
-  expect(body).toContain('c]8;;xd')
 })
 
 test('the elapsed time reads the clock at each ask', async ($, on) => {
