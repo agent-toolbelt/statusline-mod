@@ -10,8 +10,10 @@ prompt cache served.
   <img src="assets/band-light.svg" alt="The three lines of the status line with sample data">
 </picture>
 
-The picture shows the status line with sample data. Its third line, the usage limits, needs the option `usage_line`. The
-mod leaves out a chip whose fact it does not have, and a line that has no chip.
+The picture shows the status line with sample data. Line 1 shows the session (the context in use, the prompt cache's
+share and age, the model and the effort), and line 2 the place (the directory, or the git repository with its branch,
+its changed files and the rest of its git state). Line 3, the usage limits, needs the option `usage_line`. The mod
+leaves out a chip whose fact it does not have, and a line that has no chip.
 
 The next picture shows the row of one subagent, with sample data as well.
 
@@ -38,11 +40,11 @@ In a session:
 ```
 
 The first line adds this repository as a marketplace, and the second installs the plugin `statusline-mod` from it. The
-same two steps from a shell, here with the usage line switched on at the install:
+same two steps from a shell, here with the branch link switched off at the install:
 
 ```sh
 claude plugin marketplace add flobernd/claude-statusline-mod
-claude plugin install statusline-mod@claude-statusline-mod --config usage_line=true
+claude plugin install statusline-mod@claude-statusline-mod --config links=false
 ```
 
 ## Options
@@ -193,7 +195,8 @@ While a row is wider than the width that the client gives for it, the mod takes 
 4. It cuts `name` short and keeps 1 of its cells at least.
 
 The mod draws the rows of subagents. The row of a teammate stays the client's own, and so does each row while
-`agent_rows` is off.
+`agent_rows` is off. Where the client's settings already draw a subagent's row, the mod's row takes the place of that
+drawing.
 
 ## Colors
 
@@ -205,7 +208,8 @@ The mod draws the rows of subagents. The row of a teammate stays the client's ow
 - amber `#e0af68`: a cache age from its first mark, changed files, a git operation, a linked worktree, stashes
 - blue `#7aa2f7`: the two token numbers of `context_tokens`
 - comment `#565f89`: `activity`, a cache age before its first mark, countdowns, effort below `high`, `elapsed`,
-  `git_sync`, the glyphs `⌁` and `⌸`, labels, the separator, stale figures
+  `git_sync`, the glyphs `⌁` and `⌸`, labels, the parentheses and the slash of `context_tokens` and `usage_spend`, the
+  separator, stale figures
 - cyan `#7dcfff`: the directory and the repository's name
 - green `#9ece6a`: added files, the cache share, a default branch
 - magenta `#bb9af7`: the account, a branch that is no default branch, effort from `high` up, the model, the plan
@@ -255,29 +259,35 @@ session and then each 10 seconds.
 adds it to a request itself, and only for a first-party host such as `api.anthropic.com`. The mod holds the handle for
 the length of the round.
 
-**The config file.** The mod reads the client's config file, `.claude.json` in `CLAUDE_CONFIG_DIR` or else in the home
-directory, and takes `oauthAccount.accountUuid` and `oauthAccount.organizationUuid` out of it. The two ids go into the
-session state and into no request, and nothing else of the file leaves the function that reads it. Each round compares
-the ids and the kind of the session's credential (a subscription login, an API key or none) with those of the round
-before. A read of the file that fails gives no ids, so it differs from a read that gave some. On a difference the mod
-takes the login for changed: it drops the identity and the figures it holds, and the round goes on like the first round
-of a session.
+**The config file.** On a subscription login the mod reads the client's config file, `.claude.json` in
+`CLAUDE_CONFIG_DIR` or else in the home directory, and takes `oauthAccount.accountUuid` and
+`oauthAccount.organizationUuid` out of it. The two ids go into the session state and into no request, and nothing else
+of the file leaves the function that reads it. The mod compares the kind of the session's credential (an API key, none
+or a subscription login), and on a subscription login the two ids, with those of the round before. A read of the file
+that fails gives no ids, so it differs from a read that gave some. On a difference the mod takes the login for changed:
+it drops the identity and the figures it holds, and the round goes on like the first round of a session.
 
 **The requests.** In a session that runs on the client's own subscription login, the mod sends up to two requests, each
 a `GET` with the header `anthropic-beta: oauth-2025-04-20` and the handle:
 
 - `https://api.anthropic.com/api/oauth/profile`, once an hour and after a change of the login, for the email, the ids of
-  the account and its organization, and the plan
+  the account and its organization, the plan and its rate limit tier
 - `https://api.anthropic.com/api/oauth/usage`, once per fetch interval, for the spend and the windows
 
-A request fails when its answer has a status other than 200 or a body that the mod cannot use, or when no answer comes
-within 30 seconds. The mod then waits before it asks that route again: 2 minutes after the first failure in a row, then
-4, then 8, and 10 minutes from the fourth on. Where the failed answer carries a `Retry-After` header, its time replaces
-that wait, raised to 1 minute or cut to 1 hour. The mod keeps the figures of the last good answer on the line through
-the failures.
+Neither route is part of a documented API, so either one can change or go away without notice.
+
+A request fails at once when the client refuses it or when it ends with no answer. It also fails when its answer has a
+status other than 200 or a body that the mod cannot use, or when no answer comes within 30 seconds. After each failure,
+a refusal included, the mod waits before it asks that route again: 2 minutes after the first failure in a row, then 4,
+then 8, and 10 minutes from the fourth on. Where the failed answer carries a `Retry-After` header, its time replaces
+that wait, raised to 1 minute or cut to 1 hour.
+
+The mod shows no message for a failed request, and it keeps the figures of the last good answer on the line through the
+failures. While the mod has a good answer of neither route, line 3 shows the two windows that the client reports, and it
+stays hidden where the client reports none.
 
 **The session state.** With the usage line on, the mod's part of the client's session state holds the account's email,
-the plan and its rate limit tier, the ids of the account and the organization, and the usage figures. Each other
+the ids of the account and its organization, the plan and its rate limit tier, and the usage figures. Each other
 installed mod can read the session state.
 
 **The store.** The mod also keeps the answer of the usage route in the plugin's store, a JSON file under the client's
@@ -293,7 +303,8 @@ account the mod has no key for the store, and the answer stays in the session st
 - `ANTHROPIC_BASE_URL` names an address other than `https://api.anthropic.com` or `https://api.claude.com`.
 - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set.
 - `CLAUDE_CODE_USE_BEDROCK` or `CLAUDE_CODE_USE_VERTEX` is on.
-- The session has no login.
+- The client holds no first-party credential for the session, as with no login, through a gateway or on a third-party
+  provider.
 - `usage_fetch_interval_seconds` is zero.
 - `usage_line` is off.
 
@@ -302,17 +313,21 @@ config file nor the store, and empties the usage figures in its state. A record 
 session may still use it.
 
 On Bedrock, on Vertex and at an `ANTHROPIC_BASE_URL` other than the two addresses above, a round ends before the mod
-asks for the handle. With an API key or with no login it ends right after that ask. The mod then keeps the kind of the
+asks for the handle. With an API key or with no handle it ends right after that ask. The mod then keeps the kind of the
 credential in its state and drops the identity and the figures of a subscription login that the session had before. In
 these cases the mod reads neither the config file nor the store.
 
 While `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set, a round on a subscription login runs in full: the mod reads the
-two ids from the config file and asks for its requests, and the client refuses each request that carries the handle.
+two ids from the config file and asks for its requests, and the client refuses each request that carries the handle. A
+refusal is a failed request, so the mod asks again after the waits named above.
 
 ## Limitations
 
 **Agent rows.** The client asks for a row again each 5 seconds and on a change of the agent's status, so `elapsed` moves
-in steps of 5 seconds.
+in steps of 5 seconds. The mod reads the repository and the branch of an agent's directory through `git` alone. Without
+`git`, or when its call fails or runs past `git_timeout_ms`, an agent in a directory other than the session's gets a
+`cwd` chip inside a git repository too. An agent's name is white, and a terminal with a light background cannot show it.
+The mod writes the colors of a row as 24-bit codes, on a terminal with no truecolor support as well.
 
 **Fetched chips.** `usage_account`, `usage_plan`, `usage_fable` and `usage_spend` need the client's own subscription
 login. A session has none of the four when an API key pays for it, on Bedrock and Vertex, while
