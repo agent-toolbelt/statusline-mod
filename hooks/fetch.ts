@@ -198,15 +198,16 @@ async function askUsage(
   await writeUsage($, { ...facts, usage: final })
 }
 
-// The memory comes before the state's write, so a write that does not land leaves a memory that describes no state,
-// and the next round starts over again.
+// The windows leave first: a drop that fails ends the round with the memory and the state as they were, so the next
+// round finds the same login change and drops again. The memory comes before the state's write, so a write that does
+// not land leaves a memory that describes no state, and the next round starts over again.
 async function startOver(
   $: EngineInterface, held: LoginMemory | null, next: UsageFacts, isLoginChange: boolean,
 ): Promise<void> {
-  memory = held
   if (isLoginChange) {
     await dropMeasured($)
   }
+  memory = held
   await writeUsage($, next)
 }
 
