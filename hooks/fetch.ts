@@ -22,18 +22,23 @@ function isEmpty(facts: UsageFacts): boolean {
     profile.backoffMs === null && profile.fetchedAt === null && profile.identity === null && profile.nextAt === null
 }
 
+type LoginRead = { id: string | null; isRead: boolean }
+
 // The file holds much more of the person's data, an API key among it, and only the two ids may leave here, as a sign
-// of a login switch. A login to a second organization of the same account changes the organization id alone.
-async function readLoginId($: EngineInterface, configPath: string | null): Promise<string | null> {
-  if (configPath === null) {
-    return null
+// of a login switch. A login to a second organization of the same account changes the organization id alone. A read
+// that failed gives no id either, but it says nothing of the login, so the round can tell it from a file that names
+// no account.
+async function readLoginId($: EngineInterface, configPath: string | null): Promise<LoginRead> {
+  const text = configPath === null ? null : await $.fs.read(configPath).catch(() => null)
+  if (text === null) {
+    return { id: null, isRead: false }
   }
-  const text = await $.fs.read(configPath).catch(() => null)
-  const login = text === null ? undefined : object(parseJson(text))?.['oauthAccount']
+  const login = object(parseJson(text))?.['oauthAccount']
   const accountId = nonEmptyText(object(login)?.['accountUuid'])
   const organizationId = nonEmptyText(object(login)?.['organizationUuid'])
+  const id = accountId === null || organizationId === null ? accountId : `${accountId}/${organizationId}`
 
-  return accountId === null || organizationId === null ? accountId : `${accountId}/${organizationId}`
+  return { id, isRead: true }
 }
 
 // Built apart from the request, so the timer's closure holds no handle.
@@ -75,9 +80,11 @@ function booked(
   return { backoffMs: step, nextAt: now + step }
 }
 
-// The numbers in the state were read under the earlier key, so a profile that names a second account takes them
-// along in the same write. Numbers of no key were fetched with this session's own credential and stay.
-async function askProfile($: EngineInterface, facts: UsageFacts, handle: string): Promise<UsageFacts> {
+// The numbers in the state belong to the identity that the state held with them. A profile that differs from it in
+// its key or its email names a second login, and the numbers leave in the same write. Two profiles with no key can
+// differ in the email alone. With no identity before, the numbers were fetched with this session's own credential
+// and stay.
+async function askProfile($: EngineInterface, facts: UsageFacts, handle: string, lifeMs: number): Promise<UsageFacts> {
   const now = await $.clock.now()
   const { profile } = facts
   if (!isDue(profile.nextAt, now, ONE_HOUR)) {
@@ -86,13 +93,15 @@ async function askProfile($: EngineInterface, facts: UsageFacts, handle: string)
   const answer = await send($, 'profile', handle)
   const answeredAt = await $.clock.now()
   const identity = answer?.status === 200 ? parseProfile(parseJson(answer.text)) : null
-  const earlierKey = profile.identity?.key ?? null
+  const earlier = profile.identity
   const next: UsageFacts = identity === null
     ? { ...facts, profile: { ...profile, ...booked(profile.backoffMs, answer, answeredAt) } }
     : {
       ...facts,
-      profile: { backoffMs: null, fetchedAt: now, identity, nextAt: now + ONE_HOUR },
-      usage: earlierKey === null || earlierKey === identity.key ? facts.usage : null,
+      profile: { backoffMs: null, fetchedAt: now, identity, nextAt: now + lifeMs },
+      usage: earlier === null || (earlier.key === identity.key && earlier.email === identity.email)
+        ? facts.usage
+        : null,
     }
   await writeUsage($, next)
 
@@ -117,10 +126,13 @@ function settled(
 
 // The sessions of one account share the record in the store, and the write of the next try before the request keeps a
 // second session from sending its own. A session with no identity cannot tell whose numbers it holds, so it keeps
-// them in its own state.
-async function askUsage($: EngineInterface, facts: UsageFacts, handle: string, intervalMs: number): Promise<void> {
+// them in its own state. So does a round that could not read the config file: it would not see a login change, and
+// a second account's numbers would land under the first account's key.
+async function askUsage(
+  $: EngineInterface, facts: UsageFacts, handle: string, intervalMs: number, isLoginRead: boolean,
+): Promise<void> {
   const now = await $.clock.now()
-  const key = facts.profile.identity?.key ?? null
+  const key = isLoginRead ? facts.profile.identity?.key ?? null : null
   const address = key === null ? null : storeKey(key)
   const record = address === null ? facts.usage : readRecord(await $.store.get(address))
   if (!isDue(record?.nextAt ?? null, now, Math.max(intervalMs, ONE_HOUR))) {
@@ -173,15 +185,20 @@ async function runRound($: EngineInterface, options: Options, env: EnvFacts): Pr
     }
     return
   }
-  const loginId = await readLoginId($, env.configPath)
+  const login = await readLoginId($, env.configPath)
+  const intervalMs = options.usageIntervalSeconds * 1000
   let current = facts
   // An identity or a record of the earlier login must not stay beside the new one, so both go in one write.
-  if (credential !== facts.credential || loginId !== facts.loginId) {
-    current = { ...EMPTY_USAGE, credential, loginId }
+  if (credential !== facts.credential || login.id !== facts.loginId) {
+    current = { ...EMPTY_USAGE, credential, loginId: login.id }
     await writeUsage($, current)
   }
-  current = await askProfile($, current, authorization.handle)
-  await askUsage($, current, authorization.handle, options.usageIntervalSeconds * 1000)
+  // A round that could not read the config file sees no login change there. Until the profile is asked again, an
+  // earlier login's identity would stand beside the new login's numbers, so the profile lives for one interval there.
+  // One hour caps that life: a round that sees no login change must not trust a profile longer than one that does.
+  const lifeMs = login.isRead ? ONE_HOUR : Math.min(intervalMs, ONE_HOUR)
+  current = await askProfile($, current, authorization.handle, lifeMs)
+  await askUsage($, current, authorization.handle, intervalMs, login.isRead)
 }
 
 // The state's copy of the environment outlives a reload of the mod, and it is an earlier start's where this start's

@@ -25,6 +25,10 @@ const NO_ORGANIZATION = {
   status: 200,
   text: '{"account":{"uuid":"a","email":"a@example.com","has_claude_max":true}}',
 }
+const NO_ORGANIZATION_B = {
+  status: 200,
+  text: '{"account":{"uuid":"b","email":"b@example.com","has_claude_max":true}}',
+}
 const ORGANIZATION_1 = {
   status: 200,
   text: '{"account":{"uuid":"u-1","email":"u@example.com","has_claude_max":true},"organization":{"uuid":"o-1"}}',
@@ -43,6 +47,8 @@ const STOCK: HostOptions = {
   files: { [CONFIG]: '{"oauthAccount":{"accountUuid":"a"}}' },
 }
 const GATEWAY: HostOptions = { ...STOCK, env: { ANTHROPIC_BASE_URL: 'https://gw.example', HOME: '/home/u' } }
+// The same login where the config file is missing, so its read fails.
+const NO_CONFIG: HostOptions = { ...STOCK, files: {} }
 
 // What a start on the stock API writes as its environment.
 const STOCK_ENV: EnvFacts = {
@@ -319,6 +325,69 @@ test('a profile that names no organization keeps the numbers in the session', LI
 
   expect(await bandText($)).toContain('5h:23%')
   expect([...host.store.keys()]).toEqual([])
+})
+
+test('a session that cannot read the config file leaves the store empty', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, NO_CONFIG)
+  await startSession($, host)
+
+  expect(await bandText($)).toContain('5h:23%')
+  expect([...host.store.keys()]).toEqual([])
+})
+
+test('a session that cannot read the config file takes no record from the store', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, NO_CONFIG)
+  // A second session's record under the key of this session's profile, fetched as the clock started.
+  host.store.set(storeKey('a/o-a'), stored(80, 1794996200000))
+  await startSession($, host)
+
+  expect(await bandText($)).toContain('5h:23%')
+})
+
+test('a session that cannot read the config file asks for the profile after each interval', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, NO_CONFIG)
+  await startSession($, host)
+  await host.clock.advance(50000)
+  expect(sent(host, PROFILE)).toBe(1)
+
+  await host.clock.advance(10000)
+  expect(sent(host, PROFILE)).toBe(2)
+})
+
+test('a session that reads the config file keeps its profile through an interval', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  await host.clock.advance(60000)
+
+  expect(sent(host, PROFILE)).toBe(1)
+})
+
+test('with no config file and an interval above one hour the profile lives for one hour', {
+  options: { usage_fetch_interval_seconds: 7200, usage_line: true },
+}, async ($, on) => {
+  const host = fakeHost(on, NO_CONFIG)
+  await startSession($, host)
+  await host.clock.advance(3590000)
+  expect(sent(host, PROFILE)).toBe(1)
+
+  await host.clock.advance(10000)
+  expect(sent(host, PROFILE)).toBe(2)
+})
+
+test('a second email with no organization id drops the first one\'s numbers', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, { ...NO_CONFIG, answers: { [PROFILE]: NO_ORGANIZATION, [USAGE]: USED_23 } })
+  await startSession($, host)
+  // With no config file the profile is asked again one interval after the first round.
+  await host.clock.advance(50000)
+  expect(await bandText($)).toContain('5h:23%')
+
+  host.answers[PROFILE] = NO_ORGANIZATION_B
+  host.answers[USAGE] = { ...USED_23, delayMs: 5000 }
+  await host.clock.advance(10000)
+  const during = await bandText($)
+  expect(during).toContain('b@example.com')
+  expect(during).not.toContain('5h:23%')
+  await host.clock.advance(5000)
 })
 
 test('a newer stored answer wins over this session\'s late one', LINE_ON, async ($, on) => {
