@@ -41,7 +41,6 @@ test('a line drops chips until it fits', () => {
   expect(fitLine(THREE, 4, ORDER).map(kept => kept.name)).toEqual(['keep'])
 })
 
-test('a chip outside the order never drops, and no width drops nothing', () => {
+test('a chip outside the order never drops', () => {
   expect(fitLine([chip('keep', 'x'.repeat(50))], 10, ['other']).map(kept => kept.name)).toEqual(['keep'])
-  expect(fitLine(THREE, undefined, ORDER).map(kept => kept.name)).toEqual(['keep', 'first', 'second'])
 })

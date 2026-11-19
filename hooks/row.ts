@@ -35,10 +35,7 @@ export async function renderAgentRow(
   if (!options.hasAgentRows || props.kind !== 'local_agent') {
     return next(e)
   }
-  const agents = await readAgents($)
-  const place = await readPlace($)
-  const env = await readEnv($)
-  const now = await $.clock.now()
+  const [agents, place, env, now] = await Promise.all([readAgents($), readPlace($), readEnv($), $.clock.now()])
   const row = agentRow(props)
   // A row with a parent sits one level down at least, also before a read of the list holds it.
   const level = props.parentId === undefined ? 0 : agents.levels[props.id] ?? 1

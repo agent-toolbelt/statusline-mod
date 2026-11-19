@@ -2,6 +2,8 @@ import type {
   FetchedSpend, FetchedWindow, Identity, LiveWindow, UsageBody, UsageFacts, UsageRecord,
 } from '../types/index.d.ts'
 import { derivePlan, planLabel } from './format.ts'
+import type { Json } from './json.ts'
+import { nonEmptyText, number, object, text, time } from './json.ts'
 
 export const EMPTY_USAGE: UsageFacts = {
   credential: 'none',
@@ -19,28 +21,8 @@ export function storeKey(identityKey: string): string {
   return `usage/${identityKey}`
 }
 
-type Json = Readonly<Record<string, unknown>>
-
-function object(value: unknown): Json | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Json : null
-}
-
-function number(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null
-}
-
-function text(value: unknown): string | null {
-  return typeof value === 'string' ? value : null
-}
-
 function flag(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null
-}
-
-function time(value: unknown): number | null {
-  const at = typeof value === 'string' ? Date.parse(value) : NaN
-
-  return Number.isFinite(at) ? at : null
 }
 
 function windowOf(percent: unknown, resetsAt: unknown): FetchedWindow | null {
@@ -109,17 +91,14 @@ export function parseProfile(body: unknown): Identity | null {
   if (email === null && plan === null) {
     return null
   }
-  const uuid = text(account['uuid'])
-  const accountKey = uuid !== null && uuid !== '' ? uuid : email?.toLowerCase() ?? null
-  const organizationId = text(organization['uuid'])
+  const accountKey = nonEmptyText(account['uuid']) ?? email?.toLowerCase() ?? null
+  const organizationId = nonEmptyText(organization['uuid'])
 
   return {
     email,
     // The usage route answers for the organization of the credential, so one account in two organizations needs a key
     // for each.
-    key: accountKey === null || organizationId === null || organizationId === ''
-      ? accountKey
-      : `${accountKey}/${organizationId}`,
+    key: accountKey === null || organizationId === null ? accountKey : `${accountKey}/${organizationId}`,
     plan,
     tier: text(organization['rate_limit_tier']),
   }
@@ -198,7 +177,7 @@ export function staleAfterMs(intervalSeconds: number): number {
 
 export type Meter = { isStale: boolean; percent: number; resetsAt: number | null }
 export type SpendMeter = {
-  isStale: boolean; limitCents: number | null; percent: number | null; resetsAt: number | null; usedCents: number | null
+  isStale: boolean; limitCents: number | null; percent: number; resetsAt: number | null; usedCents: number | null
 }
 export type UsageView = {
   email: string | null; fable: Meter | null; plan: string | null; session: Meter | null; spend: SpendMeter | null
@@ -210,12 +189,14 @@ function current<T extends { resetsAt: number | null }>(meter: T | null, now: nu
   return meter === null || meter.resetsAt === null || meter.resetsAt > now ? meter : null
 }
 
-function liveMeter(live: LiveWindow | null): Meter | null {
-  return live === null ? null : { isStale: false, percent: live.percent, resetsAt: live.resetsAt }
+function meter(window: FetchedWindow | null, isStale: boolean): Meter | null {
+  return window === null ? null : { isStale, percent: window.percent, resetsAt: window.resetsAt }
 }
 
-function fetchedMeter(fetched: FetchedWindow | null, isStale: boolean): Meter | null {
-  return fetched === null ? null : { isStale, percent: fetched.percent, resetsAt: fetched.resetsAt }
+function windowMeter(
+  live: LiveWindow | null, fetched: FetchedWindow | null, isStale: boolean, now: number,
+): Meter | null {
+  return current(meter(live, false), now) ?? current(meter(fetched, isStale), now)
 }
 
 function nextMonth(at: number): number {
@@ -231,7 +212,7 @@ function spendMeter(spend: FetchedSpend, fetchedAt: number, isStale: boolean): S
   const percent = usedCents !== null && limitCents !== null && limitCents > 0
     ? (usedCents * 100) / limitCents
     : spend.percent
-  if (percent === null && (usedCents === null || limitCents === null)) {
+  if (percent === null) {
     return null
   }
   return { isStale, limitCents, percent, resetsAt: nextMonth(fetchedAt), usedCents }
@@ -252,10 +233,10 @@ export function mergeUsage(
 
   return {
     email: identity?.email ?? null,
-    fable: current(fetchedMeter(body?.fable ?? null, isStale), now),
+    fable: current(meter(body?.fable ?? null, isStale), now),
     plan: plan === '' ? null : plan,
-    session: current(liveMeter(live.session), now) ?? current(fetchedMeter(body?.session ?? null, isStale), now),
+    session: windowMeter(live.session, body?.session ?? null, isStale, now),
     spend: current(spend, now),
-    week: current(liveMeter(live.week), now) ?? current(fetchedMeter(body?.week ?? null, isStale), now),
+    week: windowMeter(live.week, body?.week ?? null, isStale, now),
   }
 }

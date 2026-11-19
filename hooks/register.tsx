@@ -8,14 +8,14 @@ import { refreshAgents, refreshPlace } from './collect.ts'
 import type { EnvVars } from './environment.ts'
 import { configPath, hasColor, hasTerminalLinks, homeDir, isCustomEndpoint } from './environment.ts'
 import { usageRound } from './fetch.ts'
+import { time } from './json.ts'
+import { cacheLifetime } from './lines.ts'
 import type { Options } from './options.ts'
 import { readOptions } from './options.ts'
 import { renderAgentRow } from './row.ts'
 import { EMPTY_SESSION, updateSession, writeEnv, writeNow } from './state.ts'
 import { readSeed } from './transcript.ts'
 
-const FIVE_MINUTES = 300000
-const ONE_HOUR = 3600000
 const TICK_MS = 10000
 const CONVERSATION_CHANGES: ReadonlySet<string> = new Set(['clear', 'fork', 'resume'])
 const FILE_TOOLS: ReadonlySet<string> = new Set(['Bash', 'Edit', 'NotebookEdit', 'Write'])
@@ -58,9 +58,7 @@ function liveWindow(limits: readonly SessionRateLimit[], kind: string): LiveWind
   if (limit === undefined) {
     return null
   }
-  const resetsAt = limit.resetsAt === undefined ? NaN : Date.parse(limit.resetsAt)
-
-  return { percent: limit.percentUsed, resetsAt: Number.isFinite(resetsAt) ? resetsAt : null }
+  return { percent: limit.percentUsed, resetsAt: time(limit.resetsAt) }
 }
 
 // A window of another kind, such as a gateway's spend limit, gets no chip.
@@ -120,7 +118,8 @@ async function readPlaceOf($: EngineInterface, gitTimeoutMs: number, cwd: string
 
 // The start and the timer run outside any agent's hook, so `session.cwd` answers the session's own directory there.
 async function readSessionPlace($: EngineInterface, gitTimeoutMs: number): Promise<void> {
-  await readPlaceOf($, gitTimeoutMs, await $.session.cwd())
+  const [cwd, remote] = await Promise.all([$.session.cwd(), readRemote($)])
+  await refreshPlace($, gitTimeoutMs, { cwd, remote })
 }
 
 // With the rows off no row shows an agent's place, so no directory is read for one.
@@ -162,24 +161,15 @@ async function changeConversation($: EngineInterface, transcriptPath: string): P
 }
 
 // A step that wrote no cache runs on the lifetime of the write before it.
-function lifetime(usage: TurnUsage, known: number | null): number | null {
-  if ((usage.ephemeral_1h_input_tokens ?? 0) > 0) {
-    return ONE_HOUR
-  }
-  if ((usage.ephemeral_5m_input_tokens ?? 0) > 0) {
-    return FIVE_MINUTES
-  }
-  return known
-}
-
 async function storeStep(
   $: EngineInterface, step: TurnStepInput, usage: TurnUsage, startedAt: number | null,
 ): Promise<void> {
+  const lifetime = cacheLifetime(usage.ephemeral_1h_input_tokens ?? null, usage.ephemeral_5m_input_tokens ?? null)
   await updateSession($, facts => ({
     ...facts,
     cacheCreation: usage.cache_creation_input_tokens,
     cacheRead: usage.cache_read_input_tokens,
-    cacheTtlMs: lifetime(usage, facts.cacheTtlMs),
+    cacheTtlMs: lifetime ?? facts.cacheTtlMs,
     effort: typeof step.effort === 'string' ? step.effort : null,
     input: usage.input_tokens,
     lastStepAt: startedAt,

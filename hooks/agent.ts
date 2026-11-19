@@ -1,21 +1,22 @@
 import type { AgentPlace, PlaceFacts } from '../types/index.d.ts'
-import { cellWidth, chipWidth, fitLine, takeCells } from './fit.ts'
+import { chipWidth, fitLine, lineWidth, takeCells } from './fit.ts'
 import { formatDuration, formatTokens } from './format.ts'
-import type { Chip, Color } from './palette.ts'
-import { fillColor, paintSgr, sanitize, SEPARATOR, span } from './palette.ts'
+import { branchChip, effortChip, ratioSpans } from './lines.ts'
+import type { Chip } from './palette.ts'
+import { fillColor, joinChips, paintSgr, sanitize, span } from './palette.ts'
 
 export type AgentRow = {
-  contextWindowSize: number | null; cwd: string | null; description: string; effort: string | null
-  label: string | null; model: string | null; name: string | null; startTime: number | null
-  tokenCount: number | null; type: string
+  contextWindowSize: number | null; cwd: string; description: string; effort: string | null
+  label: string; model: string | null; name: string | null; startTime: number
+  tokenCount: number; type: string
 }
 
-export type AgentLocation =
-  | { isOnDefaultBranch: boolean; kind: 'branch'; text: string }
+type AgentLocation =
+  | { branch: string; isOnDefaultBranch: boolean; kind: 'branch'; repo: string }
   | { kind: 'cwd'; text: string }
   | null
 
-export const AGENT_DROP: readonly string[] = ['effort', 'model', 'context_tokens', 'elapsed']
+const AGENT_DROP: readonly string[] = ['effort', 'model', 'context_tokens', 'elapsed']
 
 const FALLBACK_COLUMNS = 80
 const CONNECTOR_CELLS = 2
@@ -58,7 +59,7 @@ export function resolveLocation(
   row: AgentRow, agentPlace: AgentPlace | null | undefined, session: PlaceFacts | null,
 ): AgentLocation {
   const { cwd } = row
-  if (cwd === null || cwd === '' || cwd === session?.cwd || agentPlace === undefined) {
+  if (cwd === '' || cwd === session?.cwd || agentPlace === undefined) {
     return null
   }
   if (agentPlace === null) {
@@ -71,7 +72,7 @@ export function resolveLocation(
   }
   const repo = isSessionRepo ? git.repoName ?? agentPlace.repoName : agentPlace.repoName
 
-  return { isOnDefaultBranch: agentPlace.isOnDefaultBranch, kind: 'branch', text: `${repo}/${agentPlace.branch}` }
+  return { branch: agentPlace.branch, isOnDefaultBranch: agentPlace.isOnDefaultBranch, kind: 'branch', repo }
 }
 
 // The texts come from a model or a person, so each one is compared and measured as the row will draw it.
@@ -79,23 +80,18 @@ function nameText(row: AgentRow): string | null {
   return [row.name ?? '', row.type, row.description].map(sanitize).find(text => text !== '') ?? null
 }
 
-// A repository name holds no slash, so the first one ends it.
 function locationChip(location: AgentLocation): Chip | null {
   if (location === null) {
     return null
   }
-  const { text } = location
   if (location.kind === 'cwd') {
-    return { name: 'cwd', spans: [span(`⌂ ${text}`, 'cyan')] }
+    return { name: 'cwd', spans: [span(`⌂ ${location.text}`, 'cyan')] }
   }
-  const at = text.includes('/') ? text.indexOf('/') : text.length
-  const branch = span(text.slice(at), location.isOnDefaultBranch ? 'green' : 'magenta')
-
-  return { name: 'branch', spans: [span(`⎇ ${text.slice(0, at)}`, 'cyan'), branch] }
+  return branchChip(location.repo, location.branch, location.isOnDefaultBranch, false)
 }
 
 function activityChip(row: AgentRow, name: string | null): Chip | null {
-  const label = sanitize(row.label ?? '')
+  const label = sanitize(row.label)
 
   return label === '' || label === name ? null : { name: 'activity', spans: [span(label, 'comment')] }
 }
@@ -105,25 +101,18 @@ function contextChip(row: AgentRow): Chip | null {
   if (size === null || size <= 0) {
     return null
   }
-  const used = Math.min(Math.max(row.tokenCount ?? 0, 0), size)
+  const used = Math.min(Math.max(row.tokenCount, 0), size)
   const share = (used * 100) / size
 
   return {
     name: 'context_tokens',
-    spans: [
-      span(formatTokens(used), 'blue'),
-      span('/', 'comment'),
-      span(formatTokens(size), 'blue'),
-      span(' (', 'comment'),
-      span(`${Math.round(share)}%`, fillColor(share)),
-      span(')', 'comment'),
-    ],
+    spans: ratioSpans(formatTokens(used), formatTokens(size), `${Math.round(share)}%`, 'blue', fillColor(share)),
   }
 }
 
 function elapsedChip(row: AgentRow, now: number): Chip | null {
   const start = row.startTime
-  if (start === null || now < start) {
+  if (now < start) {
     return null
   }
   return { name: 'elapsed', spans: [span(formatDuration(now - start), 'comment')] }
@@ -133,22 +122,6 @@ function modelChip(row: AgentRow): Chip | null {
   const model = span(row.model ?? '', 'magenta')
 
   return model.text === '' ? null : { name: 'model', spans: [model] }
-}
-
-const EFFORT_COLORS: ReadonlyMap<string, Color> = new Map([
-  ['high', 'magenta'],
-  ['low', 'comment'],
-  ['max', 'magenta'],
-  ['medium', 'comment'],
-  ['xhigh', 'magenta'],
-])
-
-// A value outside the engine's levels is no level that a person chose.
-function effortChip(row: AgentRow): Chip | null {
-  const level = row.effort
-  const color = level === null ? undefined : EFFORT_COLORS.get(level)
-
-  return level === null || color === undefined ? null : { name: 'effort', spans: [span(level, color, true)] }
 }
 
 export function agentChips(row: AgentRow, location: AgentLocation, now: number): Chip[] {
@@ -161,21 +134,15 @@ export function agentChips(row: AgentRow, location: AgentLocation, now: number):
     contextChip(row),
     elapsedChip(row, now),
     modelChip(row),
-    effortChip(row),
+    effortChip(row.effort),
   ].filter(chip => chip !== null)
-}
-
-function rowWidth(chips: readonly Chip[]): number {
-  const gaps = cellWidth(SEPARATOR.text) * Math.max(chips.length - 1, 0)
-
-  return chips.reduce((sum, chip) => sum + chipWidth(chip), gaps)
 }
 
 // The cut gives up one cell more than the row is over, for its ellipsis. One color is enough for a chip cut this
 // short, so it takes the color of its first part. A chip that its floor holds whole keeps its text, since an ellipsis
 // there would mark a cut that took nothing.
 function shrink(chips: readonly Chip[], name: string, budget: number, floor: number, isDropped: boolean): Chip[] {
-  const over = rowWidth(chips) - budget
+  const over = lineWidth(chips) - budget
   const chip = chips.find(one => one.name === name)
   if (over <= 0 || chip === undefined) {
     return [...chips]
@@ -205,5 +172,5 @@ export function fitAgentRow(chips: readonly Chip[], budget: number): Chip[] {
 }
 
 export function agentBody(chips: readonly Chip[], hasColor: boolean): string {
-  return paintSgr(chips.flatMap((chip, at) => (at === 0 ? chip.spans : [SEPARATOR, ...chip.spans])), hasColor)
+  return paintSgr(joinChips(chips), hasColor)
 }

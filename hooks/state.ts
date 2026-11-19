@@ -30,14 +30,21 @@ const EMPTY_ENV: EnvFacts = {
 
 const EMPTY_AGENTS: AgentFacts = { levels: {}, places: {} }
 
+const AGENTS = { plugin: 'statusline-mod', key: 'agents' } as const
+const ENV = { plugin: 'statusline-mod', key: 'env' } as const
+const NOW = { plugin: 'statusline-mod', key: 'now' } as const
+const PLACE = { plugin: 'statusline-mod', key: 'place' } as const
+const SESSION = { plugin: 'statusline-mod', key: 'session' } as const
+const USAGE = { plugin: 'statusline-mod', key: 'usage' } as const
+
 // The engine's module scan takes a state call only for an atom that the file of the call declares, so each read and
 // write of the state goes through this file.
-const agents = atom({ plugin: 'statusline-mod', key: 'agents' } as const, EMPTY_AGENTS)
-const env = atom({ plugin: 'statusline-mod', key: 'env' } as const, EMPTY_ENV)
-const now = atom({ plugin: 'statusline-mod', key: 'now' } as const, 0)
-const place = atom({ plugin: 'statusline-mod', key: 'place' } as const, null)
-const session = atom({ plugin: 'statusline-mod', key: 'session' } as const, EMPTY_SESSION)
-const usage = atom({ plugin: 'statusline-mod', key: 'usage' } as const, EMPTY_USAGE)
+const agents = atom(AGENTS, EMPTY_AGENTS)
+const env = atom(ENV, EMPTY_ENV)
+const now = atom(NOW, 0)
+const place = atom(PLACE, null)
+const session = atom(SESSION, EMPTY_SESSION)
+const usage = atom(USAGE, EMPTY_USAGE)
 
 export async function readAgents($: EngineInterface): Promise<AgentFacts> {
   return read($, agents)
@@ -68,21 +75,21 @@ export async function updateSession($: EngineInterface, change: (facts: SessionF
 }
 
 export async function writeAgents($: EngineInterface, facts: AgentFacts): Promise<void> {
-  await update($, agents, () => facts)
+  await $.state.set(AGENTS, facts)
 }
 
 export async function writeEnv($: EngineInterface, facts: EnvFacts): Promise<void> {
-  await update($, env, () => facts)
+  await $.state.set(ENV, facts)
 }
 
 export async function writeNow($: EngineInterface, time: number): Promise<void> {
-  await update($, now, () => time)
+  await $.state.set(NOW, time)
 }
 
 export async function writePlace($: EngineInterface, facts: PlaceFacts | null): Promise<void> {
-  await update($, place, () => facts)
+  await $.state.set(PLACE, facts)
 }
 
 export async function writeUsage($: EngineInterface, facts: UsageFacts): Promise<void> {
-  await update($, usage, () => facts)
+  await $.state.set(USAGE, facts)
 }

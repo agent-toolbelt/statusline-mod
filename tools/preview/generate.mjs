@@ -6,7 +6,7 @@ import { cellWidth } from '../../hooks/fit.ts'
 import {
   composeLine, PLACE_DROP, placeChips, SESSION_DROP, sessionChips, USAGE_DROP, USAGE_GLYPH, usageChips,
 } from '../../hooks/lines.ts'
-import { HEX, SEPARATOR } from '../../hooks/palette.ts'
+import { HEX, joinChips } from '../../hooks/palette.ts'
 import { mergeUsage, staleAfterMs } from '../../hooks/usage.ts'
 
 // `nextMonth` in hooks/usage.ts builds its date in the local zone, so without a fixed zone the shell decides the days
@@ -133,7 +133,7 @@ function toRun(part) {
 
 // The band gives each span to the engine with its hex color, so its lines take the colors from the same table.
 function bandRuns(chips) {
-  return chips.flatMap((chip, at) => (at === 0 ? chip.spans : [SEPARATOR, ...chip.spans])).map(toRun)
+  return joinChips(chips).map(toRun)
 }
 
 // An agent row reaches the terminal as one string with escape codes, so its picture is read back from that string.

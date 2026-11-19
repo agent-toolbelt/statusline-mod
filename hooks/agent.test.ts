@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { AgentPlace, GitFacts, PlaceFacts } from '../types/index.d.ts'
-import type { AgentLocation, AgentRow } from './agent.ts'
+import type { AgentRow } from './agent.ts'
 import { agentBody, agentChips, agentLevels, fitAgentRow, resolveLocation, rowBudget } from './agent.ts'
 import type { Chip } from './palette.ts'
 import type { HostOptions } from './testing.ts'
@@ -9,17 +9,18 @@ import { agentInfo, fakeHost, locationReads, rowBody, startSession } from './tes
 
 const NOW = 24000
 
+// A start ahead of the clock keeps the elapsed time out of each row that sets none.
 function row(known: Partial<AgentRow>): AgentRow {
   return {
     contextWindowSize: null,
-    cwd: null,
+    cwd: '',
     description: '',
     effort: null,
-    label: null,
+    label: '',
     model: null,
     name: null,
-    startTime: null,
-    tokenCount: null,
+    startTime: NOW + 1000,
+    tokenCount: 0,
     type: '',
     ...known,
   }
@@ -110,13 +111,14 @@ test('the activity shrinks before a chip drops, and leaves below six cells', () 
 
 test('a row with no activity drops its metrics in order', () => {
   // 55 cells without the activity.
-  expect(names(fitAgentRow(agentChips({ ...FULL, label: null }, null, NOW), 54)))
+  expect(names(fitAgentRow(agentChips({ ...FULL, label: '' }, null, NOW), 54)))
     .toEqual(['name', 'context_tokens', 'elapsed', 'model'])
 })
 
 test('the location never drops and shrinks before the name', () => {
-  const location: AgentLocation = { isOnDefaultBranch: false, kind: 'branch', text: 'myrepo/fix-1' }
-  const chips = agentChips(row({ name: 'Explore' }), location, 0)
+  const chips = agentChips(
+    row({ name: 'Explore' }), { branch: 'fix-1', isOnDefaultBranch: false, kind: 'branch', repo: 'myrepo' }, 0,
+  )
 
   expect(agentBody(fitAgentRow(chips, 20), false)).toBe('Explore │ ⎇ myrepo/…')
   expect(agentBody(fitAgentRow(chips, 200), false)).toBe('Explore │ ⎇ myrepo/fix-1')

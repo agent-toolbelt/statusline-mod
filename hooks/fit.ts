@@ -71,14 +71,16 @@ export function chipWidth(chip: Chip): number {
   return chip.spans.reduce((sum, part) => sum + cellWidth(part.text), 0)
 }
 
-export function fitLine(chips: readonly Chip[], maxWidth: number | undefined, dropOrder: readonly string[]): Chip[] {
-  if (maxWidth === undefined) {
-    return [...chips]
-  }
-  const gap = cellWidth(SEPARATOR.text)
+const SEPARATOR_WIDTH = cellWidth(SEPARATOR.text)
+
+export function lineWidth(chips: readonly Chip[]): number {
+  return chips.reduce((sum, chip) => sum + chipWidth(chip), SEPARATOR_WIDTH * Math.max(chips.length - 1, 0))
+}
+
+export function fitLine(chips: readonly Chip[], maxWidth: number, dropOrder: readonly string[]): Chip[] {
   let kept = chips.map(chip => ({ chip, width: chipWidth(chip) }))
   for (const name of dropOrder) {
-    const total = kept.reduce((sum, item) => sum + item.width, 0) + gap * Math.max(kept.length - 1, 0)
+    const total = kept.reduce((sum, item) => sum + item.width, 0) + SEPARATOR_WIDTH * Math.max(kept.length - 1, 0)
     if (total <= maxWidth) {
       break
     }

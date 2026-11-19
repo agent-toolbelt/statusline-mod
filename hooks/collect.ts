@@ -170,7 +170,7 @@ function keptIdentity(cwd: string, earlier: PlaceFacts | null): GitFacts | null 
   }
 }
 
-export async function collectPlace(
+async function collectPlace(
   $: EngineInterface, cwd: string, timeoutMs: number, earlier: PlaceFacts | null, remote: string | null,
 ): Promise<PlaceFacts> {
   // A check that fails says nothing of the directory, so it reads as present.
@@ -190,7 +190,7 @@ export async function collectPlace(
   return { cwd, git, isMissing: false, remote }
 }
 
-export async function collectLocation($: EngineInterface, cwd: string, timeoutMs: number): Promise<AgentPlace | null> {
+async function collectLocation($: EngineInterface, cwd: string, timeoutMs: number): Promise<AgentPlace | null> {
   const [branch = '', common = ''] = (await runGit($, cwd, timeoutMs, LOCATION_ARGS))?.split(/\r?\n/) ?? []
   if (branch === '' || common === '') {
     return null
@@ -230,9 +230,7 @@ async function readOnce($: EngineInterface, timeoutMs: number, fresh: Fresh | nu
 
 // A later trigger's directory replaces an earlier one's, and a trigger with none keeps it, so a change of directory
 // is never lost to a tool call that follows it.
-export async function refreshPlace(
-  $: EngineInterface, timeoutMs: number, fresh: { cwd: string; remote: string | null } | null,
-): Promise<void> {
+export async function refreshPlace($: EngineInterface, timeoutMs: number, fresh: Fresh | null): Promise<void> {
   await oneAtATime(
     placeLane,
     { fresh },
@@ -244,8 +242,8 @@ export async function refreshPlace(
 // An agent in the session's own directory shows no place, so that directory is not read. A directory that no listed
 // agent uses leaves the state with this write.
 async function readAgentPlaces($: EngineInterface, timeoutMs: number): Promise<void> {
-  const agents = await $.agent.list()
-  const sessionDir = (await readPlace($))?.cwd ?? null
+  const [agents, session] = await Promise.all([$.agent.list(), readPlace($)])
+  const sessionDir = session?.cwd ?? null
   const dirs = new Set(
     agents.filter(agent => agent.kind === 'local_agent' && agent.cwd !== sessionDir).map(agent => agent.cwd),
   )

@@ -46,18 +46,25 @@ export function span(text: string, color?: Color, isBold?: boolean, href?: strin
 
 export const SEPARATOR: Span = span(' │ ', 'comment')
 
+export function joinChips(chips: readonly Chip[]): Span[] {
+  return chips.flatMap((chip, at) => (at === 0 ? chip.spans : [SEPARATOR, ...chip.spans]))
+}
+
 export function fillColor(percent: number): Color {
   return percent <= 60 ? 'green' : percent < 85 ? 'amber' : 'red'
 }
+
+const ESCAPES = Object.fromEntries(Object.entries(HEX).map(([name, hex]) => {
+  const rgb = [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(';')
+
+  return [name, `\u{1b}[38;2;${rgb}m`]
+})) as Readonly<Record<Color, string>>
 
 function paint(part: Span, hasColor: boolean): string {
   if (!hasColor || part.color === null || part.text === '') {
     return part.text
   }
-  const hex = HEX[part.color]
-  const rgb = [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(';')
-
-  return `${part.isBold ? '\u001b[1m' : ''}\u001b[38;2;${rgb}m${part.text}\u001b[0m`
+  return `${part.isBold ? '\u{1b}[1m' : ''}${ESCAPES[part.color]}${part.text}\u{1b}[0m`
 }
 
 export function paintSgr(spans: readonly Span[], hasColor: boolean): string {

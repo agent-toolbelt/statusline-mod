@@ -1,28 +1,20 @@
 import type { EngineInterface, MatchedHook } from 'claude-code'
 
-import type { EnvFacts, SessionFacts } from '../types/index.d.ts'
+import type { EnvFacts, SessionFacts, UsageFacts } from '../types/index.d.ts'
 import {
   composeLine, PLACE_DROP, placeChips, SESSION_DROP, sessionChips, USAGE_DROP, USAGE_GLYPH, usageChips,
 } from './lines.ts'
 import type { Options } from './options.ts'
-import type { Chip, Span } from './palette.ts'
-import { HEX, SEPARATOR } from './palette.ts'
+import { HEX, joinChips } from './palette.ts'
 import { readEnv, readNow, readPlace, readSession, readUsage } from './state.ts'
 import { mergeUsage, staleAfterMs } from './usage.ts'
 import type { UsageView } from './usage.ts'
 
 type BandHook = MatchedHook<'ui.render', { readonly component: 'AbovePrompt' }>
 
-function joined(chips: readonly Chip[]): Span[] {
-  return chips.flatMap((chip, at) => (at === 0 ? chip.spans : [SEPARATOR, ...chip.spans]))
-}
-
 // The fetched numbers and the identity belong to the stock login. Elsewhere the engine's own windows alone can open
 // the line.
-async function usageView(
-  $: EngineInterface, facts: SessionFacts, env: EnvFacts, now: number, options: Options,
-): Promise<UsageView> {
-  const usage = await readUsage($)
+function usageView(usage: UsageFacts, facts: SessionFacts, env: EnvFacts, now: number, options: Options): UsageView {
   const isStock = !env.isCustomEndpoint && usage.credential === 'bearer'
 
   return mergeUsage(
@@ -40,15 +32,15 @@ export async function renderBand(
   if (e.props.hasSurvey) {
     return next(e)
   }
-  const facts = await readSession($)
-  const place = await readPlace($)
-  const env = await readEnv($)
+  const [facts, place, env, stored, clock, usageFacts] = await Promise.all([
+    readSession($), readPlace($), readEnv($), readNow($), $.clock.now(), options.hasUsageLine ? readUsage($) : null,
+  ])
   // The tick's write redraws the band, and the clock keeps an age right when a step redraws it between two ticks.
-  const time = Math.max(await readNow($), await $.clock.now())
+  const time = Math.max(stored, clock)
   // Where the terminal draws no hyperlink, the engine writes the address out after the text.
   const hasLinks = options.hasLinks && (e.surface !== 'terminal' || env.hasTerminalLinks)
   const width = e.props.bodyColumns
-  const usage = options.hasUsageLine ? usageChips(await usageView($, facts, env, time, options), time) : []
+  const usage = usageFacts === null ? [] : usageChips(usageView(usageFacts, facts, env, time, options), time)
   const lines = [
     composeLine(sessionChips(facts, time), options.hiddenChips, width, SESSION_DROP),
     composeLine(placeChips(place, env.home, hasLinks), options.hiddenChips, width, PLACE_DROP),
@@ -63,7 +55,7 @@ export async function renderBand(
     <Box flexDirection="column">
       {lines.map(line => (
         <Text maxLines={1} wrap="truncate-end">
-          {joined(line).map(part => {
+          {joinChips(line).map(part => {
             const color = part.color === null ? {} : { color: HEX[part.color] }
             const weight = part.isBold ? { weight: 'bold' as const } : {}
             const text = <Text {...color} {...weight}>{part.text}</Text>

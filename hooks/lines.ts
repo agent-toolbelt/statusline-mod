@@ -10,6 +10,17 @@ export const SESSION_DROP: readonly string[] = ['cache', 'cache_age', 'effort']
 const FIVE_MINUTES = 300000
 const ONE_HOUR = 3600000
 
+export function ratioSpans(used: string, limit: string, share: string, amountColor: Color, shareColor: Color): Span[] {
+  return [
+    span(used, amountColor),
+    span('/', 'comment'),
+    span(limit, amountColor),
+    span(' (', 'comment'),
+    span(share, shareColor),
+    span(')', 'comment'),
+  ]
+}
+
 function contextChip(facts: SessionFacts): Chip | null {
   const { contextPercent: percent, contextTokens: tokens, contextWindow: size } = facts
   if (percent === null || tokens === null || size === null || size <= 0) {
@@ -21,12 +32,7 @@ function contextChip(facts: SessionFacts): Chip | null {
     name: 'context_tokens',
     spans: [
       span('⌸ ', 'comment'),
-      span(formatTokens(tokens), 'blue'),
-      span('/', 'comment'),
-      span(formatTokens(size), 'blue'),
-      span(' (', 'comment'),
-      span(`${Math.round(share)}%`, fillColor(share)),
-      span(')', 'comment'),
+      ...ratioSpans(formatTokens(tokens), formatTokens(size), `${Math.round(share)}%`, 'blue', fillColor(share)),
     ],
   }
 }
@@ -38,6 +44,17 @@ function cacheChip(facts: SessionFacts): Chip | null {
   const share = total > 0 ? Math.floor((read * 100) / total) : 0
 
   return share > 0 ? { name: 'cache', spans: [span('cache:', 'comment'), span(`${share}%`, 'green')] } : null
+}
+
+// A request that wrote both lifetimes counts as the longer one, because the cache is gone for certain only past it.
+export function cacheLifetime(oneHourTokens: number | null, fiveMinuteTokens: number | null): number | null {
+  if ((oneHourTokens ?? 0) > 0) {
+    return ONE_HOUR
+  }
+  if ((fiveMinuteTokens ?? 0) > 0) {
+    return FIVE_MINUTES
+  }
+  return null
 }
 
 // A known lifetime warns just ahead of its own expiry. An unknown one warns at the shorter lifetime and turns red
@@ -81,15 +98,14 @@ const EFFORT_COLORS: ReadonlyMap<string, Color> = new Map([
 ])
 
 // A value outside the engine's levels, such as a number, is no level a person chose.
-function effortChip(facts: SessionFacts): Chip | null {
-  const level = facts.effort
+export function effortChip(level: string | null): Chip | null {
   const color = level === null ? undefined : EFFORT_COLORS.get(level)
 
   return level === null || color === undefined ? null : { name: 'effort', spans: [span(level, color, true)] }
 }
 
 export function sessionChips(facts: SessionFacts, now: number): Chip[] {
-  return [contextChip(facts), cacheChip(facts), ageChip(facts, now), modelChip(facts), effortChip(facts)]
+  return [contextChip(facts), cacheChip(facts), ageChip(facts, now), modelChip(facts), effortChip(facts.effort)]
     .filter(chip => chip !== null)
 }
 
@@ -99,11 +115,13 @@ function cwdChip(cwd: string, home: string | null, color: Color): Chip {
   return { name: 'cwd', spans: [span(`⌂ ${displayPath(cwd, home)}`, color)] }
 }
 
-function branchChip(git: GitFacts, branch: string, isMissing: boolean, href: string | undefined): Chip {
-  const color: Color = isMissing ? 'red' : git.isOnDefaultBranch ? 'green' : 'magenta'
-  const spans = git.repoName === null
+export function branchChip(
+  repoName: string | null, branch: string, isOnDefaultBranch: boolean, isMissing: boolean, href?: string,
+): Chip {
+  const color: Color = isMissing ? 'red' : isOnDefaultBranch ? 'green' : 'magenta'
+  const spans = repoName === null
     ? [span(`⎇ ${branch}`, color, false, href)]
-    : [span(`⎇ ${git.repoName}`, isMissing ? 'red' : 'cyan', false, href), span(`/${branch}`, color, false, href)]
+    : [span(`⎇ ${repoName}`, isMissing ? 'red' : 'cyan', false, href), span(`/${branch}`, color, false, href)]
 
   return { name: 'branch', spans }
 }
@@ -149,14 +167,20 @@ export function placeChips(place: PlaceFacts | null, home: string | null, hasLin
   const branch = git?.branch ?? null
   // The counts and the state of a removed directory went with its files, so its identity alone stays, in red.
   if (isMissing) {
-    return [git === null || branch === null ? cwdChip(cwd, home, 'red') : branchChip(git, branch, true, undefined)]
+    return [
+      git === null || branch === null
+        ? cwdChip(cwd, home, 'red')
+        : branchChip(git.repoName, branch, git.isOnDefaultBranch, true),
+    ]
   }
   if (git === null) {
     return [cwdChip(cwd, home, 'cyan')]
   }
   // Each chip after the identity comes from a separate read, so a branch that could not be read hides none of them.
   const href = hasLinks && git.webUrl !== null ? git.webUrl : undefined
-  const identity = branch === null ? cwdChip(cwd, home, 'cyan') : branchChip(git, branch, false, href)
+  const identity = branch === null
+    ? cwdChip(cwd, home, 'cyan')
+    : branchChip(git.repoName, branch, git.isOnDefaultBranch, false, href)
 
   return [identity, filesChip(git), stashChip(git), syncChip(git), stateChip(git), worktreeChip(git)]
     .filter(chip => chip !== null)
@@ -215,21 +239,14 @@ function dollars(cents: number): string {
 }
 
 function spendChip(spend: SpendMeter | null, now: number): Chip | null {
-  if (spend === null || spend.percent === null) {
+  if (spend === null) {
     return null
   }
   const { limitCents, percent, usedCents } = spend
   const color = meterColor(spend.isStale, percent)
   const meter = usedCents === null || limitCents === null
     ? [span(share(percent), color)]
-    : [
-      span(dollars(usedCents), color),
-      span('/', 'comment'),
-      span(dollars(limitCents), color),
-      span(' (', 'comment'),
-      span(share(percent), color),
-      span(')', 'comment'),
-    ]
+    : ratioSpans(dollars(usedCents), dollars(limitCents), share(percent), color, color)
 
   return { name: 'usage_spend', spans: [span('spend:', 'comment'), ...meter, ...countdown(spend.resetsAt, now)] }
 }
@@ -247,10 +264,9 @@ export function usageChips(view: UsageView, now: number): Chip[] {
 
 // Put on a chip before the fit, the glyph would leave with that chip when it is hidden or dropped.
 export function composeLine(
-  chips: readonly Chip[], hidden: ReadonlySet<string>, maxWidth: number | undefined, dropOrder: readonly string[],
-  glyph?: Span,
+  chips: readonly Chip[], hidden: ReadonlySet<string>, maxWidth: number, dropOrder: readonly string[], glyph?: Span,
 ): Chip[] {
-  const width = glyph === undefined || maxWidth === undefined ? maxWidth : maxWidth - cellWidth(glyph.text)
+  const width = glyph === undefined ? maxWidth : maxWidth - cellWidth(glyph.text)
   const kept = fitLine(chips.filter(chip => !hidden.has(chip.name)), width, dropOrder)
   const [first, ...rest] = kept
   if (glyph === undefined || first === undefined) {

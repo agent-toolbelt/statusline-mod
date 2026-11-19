@@ -1,6 +1,7 @@
 import type { EngineInterface, HttpResponse } from 'claude-code'
 
 import type { Credential, UsageFacts, UsageRecord } from '../types/index.d.ts'
+import { nonEmptyText, object, parseJson } from './json.ts'
 import type { Options } from './options.ts'
 import { readEnv, readUsage, writeUsage } from './state.ts'
 import {
@@ -21,22 +22,6 @@ function isEmpty(facts: UsageFacts): boolean {
     profile.backoffMs === null && profile.fetchedAt === null && profile.identity === null && profile.nextAt === null
 }
 
-function field(value: unknown, name: string): unknown {
-  return typeof value === 'object' && value !== null ? (value as Readonly<Record<string, unknown>>)[name] : undefined
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}
-
-function nonEmptyText(value: unknown): string | null {
-  return typeof value === 'string' && value !== '' ? value : null
-}
-
 // The file holds much more of the person's data, an API key among it, and only the two ids may leave here, as a sign
 // of a login switch. A login to a second organization of the same account changes the organization id alone.
 async function readLoginId($: EngineInterface, configPath: string | null): Promise<string | null> {
@@ -44,9 +29,9 @@ async function readLoginId($: EngineInterface, configPath: string | null): Promi
     return null
   }
   const text = await $.fs.read(configPath).catch(() => null)
-  const login = text === null ? undefined : field(parseJson(text), 'oauthAccount')
-  const accountId = nonEmptyText(field(login, 'accountUuid'))
-  const organizationId = nonEmptyText(field(login, 'organizationUuid'))
+  const login = text === null ? undefined : object(parseJson(text))?.['oauthAccount']
+  const accountId = nonEmptyText(object(login)?.['accountUuid'])
+  const organizationId = nonEmptyText(object(login)?.['organizationUuid'])
 
   return accountId === null || organizationId === null ? accountId : `${accountId}/${organizationId}`
 }

@@ -1,6 +1,6 @@
 import type { GitState } from '../types/index.d.ts'
 
-export type Status = { added: number; branch: string | null; changed: number; hasUnmerged: boolean; removed: number }
+type Status = { added: number; branch: string | null; changed: number; hasUnmerged: boolean; removed: number }
 
 const HEAD_LINE = '# branch.head '
 

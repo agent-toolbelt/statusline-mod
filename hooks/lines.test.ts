@@ -162,7 +162,7 @@ test('a missing directory shows its identity in red and no count', () => {
 
 test('the glyph rides on the first chip that stays', () => {
   const chips = usageChips(MAX, 0)
-  const shown = composeLine(chips, new Set(['usage_account']), undefined, USAGE_DROP, USAGE_GLYPH)
+  const shown = composeLine(chips, new Set(['usage_account']), 120, USAGE_DROP, USAGE_GLYPH)
 
   expect(shown[0]?.name).toBe('usage_plan')
   expect(shown[0]?.spans[0]).toEqual(USAGE_GLYPH)
