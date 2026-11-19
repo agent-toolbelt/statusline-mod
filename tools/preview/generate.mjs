@@ -9,8 +9,8 @@ import {
 import { HEX, SEPARATOR } from '../../hooks/palette.ts'
 import { mergeUsage, staleAfterMs } from '../../hooks/usage.ts'
 
-// The spend chip counts down to the first day of the next month in local time, so a fixed zone keeps the pictures
-// the same on each machine.
+// `nextMonth` in hooks/usage.ts builds its date in the local zone, so without a fixed zone the shell decides the days
+// that the spend chip counts down.
 process.env.TZ = 'UTC'
 
 const ASSETS = join(import.meta.dirname, '..', '..', 'assets')
@@ -98,8 +98,9 @@ const agentPlace = {
 
 const FONT = "ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace"
 const FONT_SIZE = 14
-// The advance of one cell in the fonts above at that size. Each line is pinned to this grid, so a font with a
-// different advance keeps the drawn glyphs in their cells.
+// 0.6 of the font size, the usual character width of a monospace font. The fonts above differ a little from it, so
+// each line states its width in cells (`textLength`) and the viewer spaces its characters to fit. A path placed by
+// cell then meets the gap that its character left.
 const CELL = 8.4
 const LINE_HEIGHT = 22
 const BASELINE = 15.5
@@ -109,8 +110,9 @@ const MARGIN = 10
 const BACKGROUND = '#1a1b26'
 const FOREGROUND = '#c0caf5'
 
-// Many monospace fonts lack these glyphs, so each one is drawn as strokes in its cell, in pixels from the cell's left
-// edge and the baseline.
+// A viewer whose font has no shape for one of these characters shows a box. The text carries a space in the
+// character's place, and a path fills it. Its coordinates count from the start of the cell on the baseline, so a
+// point above the baseline has a negative y.
 const DRAWN = new Map([
   ['⌁', 'M1.6 -9.4L5.6 -6L2.8 -4.4L6.6 -1.2M4.3 -0.9L6.9 -0.9L6.7 -3.5'],
   ['⌸', 'M1.1 -9.5H7.3V-0.7H1.1ZM2.9 -6.3H5.5M2.9 -3.9H5.5'],
@@ -214,8 +216,8 @@ function drawLine(runs, left, baseline) {
   return { strokes, text: `<text ${grid} xml:space="preserve">${spans.join('')}</text>` }
 }
 
-// The terminal is dark in both variants, because the colors are made for a dark background. A dark page needs an
-// edge around it, and a light page a shadow under it.
+// White is one of the mod's colors, so a light card would hide an agent's name. Both variants keep the dark card. A
+// line sets it off from a dark page, and a shadow from a light one.
 function frame(variant, width, height) {
   const box = `x="${MARGIN}" y="${MARGIN}" width="${px(width)}" height="${px(height)}" rx="8" fill="${BACKGROUND}"`
   if (variant === 'dark') {
