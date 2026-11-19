@@ -288,7 +288,9 @@ coarse clock, where a later write can carry the same change time. In each other 
 last read. It reads the file in parts of 4 MiB, the most that the client lets a mod read at once, and it reads no file
 above 32 MiB. After the last part the mod asks for the size and the change time once more. Where one of the two changed
 during the read, the text can hold parts of two versions, and the round ends there: the mod sends no request and changes
-nothing, and in the next round, 10 seconds later, it reads the file again.
+nothing, and in the next round, 10 seconds later, it reads the file again. Where a file of more than one part changed
+less than 2 seconds before the read, the mod reads it a second time in the same round, and the round also ends where the
+two texts differ.
 
 The mod compares the kind of the session's credential (an API key, none or a subscription login), and on a subscription
 login the two ids, with those of the round before. A file that the mod could read in the round before and cannot read
