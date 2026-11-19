@@ -3,7 +3,7 @@ import { derivePlan, planLabel } from './format.ts'
 import type { Json } from './json.ts'
 import { nonEmptyText, number, object, text, time } from './json.ts'
 
-export type Profile = { email: string | null; key: string | null; plan: string | null; tier: string | null }
+type Profile = { email: string | null; key: string | null; plan: string | null; tier: string | null }
 
 export const EMPTY_USAGE: UsageFacts = {
   credential: 'none',

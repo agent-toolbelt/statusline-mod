@@ -251,7 +251,7 @@ async function requestPlaceRead($: EngineInterface, timeoutMs: number, request: 
   )
 }
 
-export async function refreshPlace($: EngineInterface, timeoutMs: number, fresh: Fresh | null): Promise<void> {
+export async function refreshPlace($: EngineInterface, timeoutMs: number, fresh: Fresh): Promise<void> {
   await requestPlaceRead($, timeoutMs, { fresh, isTrigger: false })
 }
 
