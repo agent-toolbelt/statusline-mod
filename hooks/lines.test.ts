@@ -149,9 +149,11 @@ test('a repository with no readable branch keeps its other chips', () => {
 })
 
 test('a missing directory shows its identity in red and no count', () => {
-  const git = gitFacts({ branch: 'feat/x', filesAdded: 2, repoName: 'app' })
-  const gone = placeChips({ ...OUTSIDE, git, isMissing: true }, '/home/u', false)
-  const bare = placeChips({ ...OUTSIDE, isMissing: true }, '/home/u', false)
+  const { cwd } = OUTSIDE
+  const gone = placeChips(
+    { cwd, isMissing: true, kept: { branch: 'feat/x', repoName: 'app' }, link: null }, '/home/u', false,
+  )
+  const bare = placeChips({ cwd, isMissing: true, kept: null, link: null }, '/home/u', false)
 
   expect(textOf(gone, 'branch')).toBe('⎇ app/feat/x')
   expect(colorsOf(gone, 'branch')).toEqual(['red'])

@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { AgentPlace, GitFacts, PlaceFacts, RemoteLink } from '../types/index.d.ts'
+import type { AgentPlace, GitFacts, KeptPlace, PlaceFacts, RemoteLink } from '../types/index.d.ts'
 import { agentLevels } from './agent.ts'
 import type { GitDirs } from './git.ts'
 import {
@@ -146,26 +146,18 @@ async function readGit(
   }
 }
 
-// Only the last read of the same directory knows what a removed one held. Its counts, its state and its link went
-// with its files.
-function keptIdentity(cwd: string, earlier: PlaceFacts | null): GitFacts | null {
-  const known = earlier?.cwd === cwd ? earlier.git : null
-
-  return known === null ? null : {
-    ahead: 0,
-    behind: 0,
-    branch: known.branch,
-    commonDir: null,
-    filesAdded: 0,
-    filesChanged: 0,
-    filesRemoved: 0,
-    isLinkedWorktree: false,
-    isOnDefaultBranch: false,
-    repoName: known.repoName,
-    stash: 0,
-    state: null,
-    webUrl: null,
+// Git can no longer read a removed directory, so its branch and repository name come from the last read of the same
+// directory, which can itself be one that found it gone.
+function keptPlace(cwd: string, earlier: PlaceFacts | null): KeptPlace | null {
+  if (earlier === null || earlier.cwd !== cwd) {
+    return null
   }
+  if (earlier.isMissing) {
+    return earlier.kept
+  }
+  const { git } = earlier
+
+  return git === null || git.branch === null ? null : { branch: git.branch, repoName: git.repoName }
 }
 
 async function collectPlace(
@@ -174,7 +166,7 @@ async function collectPlace(
   // A check that fails says nothing of the directory, so it reads as present.
   const isGone = await $.fs.exists(cwd).then(exists => !exists, () => false)
   if (isGone) {
-    return { cwd, git: keptIdentity(cwd, earlier), isMissing: true, link }
+    return { cwd, isMissing: true, kept: keptPlace(cwd, earlier), link }
   }
   const [dirsOutput, sync, stash, status] = await Promise.all([
     runGit($, cwd, timeoutMs, DIRS_ARGS),

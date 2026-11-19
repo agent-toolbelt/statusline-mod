@@ -83,6 +83,9 @@ test('a removed directory keeps its name and branch and loses its counts', async
   host.dirs.delete('/w/app')
   await host.clock.advance(10000)
   expect(await placeLine($)).toEqual(['⎇ app/feat/x'])
+
+  await host.clock.advance(10000)
+  expect(await placeLine($)).toEqual(['⎇ app/feat/x'])
 })
 
 test('a removed directory takes no identity from a different one', async ($, on) => {

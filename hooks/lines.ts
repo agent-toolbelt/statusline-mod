@@ -165,20 +165,18 @@ export function placeChips(place: PlaceFacts | null, home: string | null, hasLin
   if (place === null) {
     return []
   }
-  const { cwd, git, isMissing } = place
-  const branch = git?.branch ?? null
-  // The counts and the state of a removed directory went with its files, so its identity alone stays, in red.
-  if (isMissing) {
-    return [
-      git === null || branch === null
-        ? cwdChip(cwd, home, 'red')
-        : branchChip(git.repoName, branch, git.isOnDefaultBranch, true),
-    ]
+  const { cwd } = place
+  if (place.isMissing) {
+    const { kept } = place
+
+    return [kept === null ? cwdChip(cwd, home, 'red') : branchChip(kept.repoName, kept.branch, false, true)]
   }
+  const { git } = place
   if (git === null) {
     return [cwdChip(cwd, home, 'cyan')]
   }
   // Each chip after the identity comes from a separate read, so a branch that could not be read hides none of them.
+  const { branch } = git
   const href = hasLinks && git.webUrl !== null ? git.webUrl : undefined
   const identity = branch === null
     ? cwdChip(cwd, home, 'cyan')

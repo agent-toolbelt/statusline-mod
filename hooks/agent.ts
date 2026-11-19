@@ -65,7 +65,7 @@ export function resolveLocation(
   if (agentPlace === null) {
     return { kind: 'cwd', text: folderName(cwd) }
   }
-  const git = session?.git ?? null
+  const git = session === null || session.isMissing ? null : session.git
   const isSessionRepo = git !== null && git.commonDir === agentPlace.commonDir
   if (isSessionRepo && git.branch === agentPlace.branch) {
     return null

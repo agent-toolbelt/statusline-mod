@@ -42,7 +42,10 @@ export type GitFacts = {
 }
 
 export type RemoteLink = { name: string; webUrl: string }
-export type PlaceFacts = { cwd: string; git: GitFacts | null; isMissing: boolean; link: RemoteLink | null }
+export type KeptPlace = { branch: string; repoName: string | null }
+export type PlaceFacts =
+  | { cwd: string; git: GitFacts | null; isMissing: false; link: RemoteLink | null }
+  | { cwd: string; isMissing: true; kept: KeptPlace | null; link: RemoteLink | null }
 
 export type AgentPlace = { branch: string; commonDir: string; isOnDefaultBranch: boolean; repoName: string }
 export type AgentFacts = { levels: Record<string, number>; places: Record<string, AgentPlace | null> }
