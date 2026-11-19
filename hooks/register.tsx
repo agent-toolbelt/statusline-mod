@@ -4,12 +4,13 @@ import type {
 
 import type { EnvFacts, LiveWindow, SessionFacts } from '../types/index.d.ts'
 import { renderBand } from './band.tsx'
-import { refreshPlace } from './collect.ts'
+import { refreshAgents, refreshPlace } from './collect.ts'
 import type { EnvVars } from './environment.ts'
 import { configPath, hasColor, hasTerminalLinks, homeDir, isCustomEndpoint } from './environment.ts'
 import { usageRound } from './fetch.ts'
 import type { Options } from './options.ts'
 import { readOptions } from './options.ts'
+import { renderAgentRow } from './row.ts'
 import { EMPTY_SESSION, updateSession, writeEnv, writeNow } from './state.ts'
 import { readSeed } from './transcript.ts'
 
@@ -122,12 +123,20 @@ async function readSessionPlace($: EngineInterface, gitTimeoutMs: number): Promi
   await readPlaceOf($, gitTimeoutMs, await $.session.cwd())
 }
 
+// With the rows off no row shows an agent's place, so no directory is read for one.
+function startAgentRead($: EngineInterface, options: Options): void {
+  if (options.hasAgentRows) {
+    void refreshAgents($, options.gitTimeoutMs).catch(() => undefined)
+  }
+}
+
 function startTick($: EngineInterface, options: Options): void {
   try {
     $.clock.every(TICK_MS, () => {
       void tick($)
       void readSessionPlace($, options.gitTimeoutMs).catch(() => undefined)
       void usageRound($, options).catch(() => undefined)
+      startAgentRead($, options)
     })
   } catch {
     // Without the timer the band still moves with each event that writes a fact.
@@ -231,6 +240,14 @@ export const register: Register = (on, userConfig) => {
     return result
   })
 
+  // A new agent's place would wait for the next tick without this read.
+  on('classic.SubagentStart', async ($, e, next) => {
+    const result = await next(e)
+    startAgentRead($, options)
+
+    return result
+  })
+
   // Inside an agent's hook `session.cwd` answers the agent's directory, so these reads take the one the state holds.
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
@@ -248,4 +265,5 @@ export const register: Register = (on, userConfig) => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => renderBand($, e, next, options))
+  on('ui.render', { component: 'AgentRow' }, ($, e, next) => renderAgentRow($, e, next, options))
 }

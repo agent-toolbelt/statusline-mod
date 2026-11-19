@@ -1,18 +1,22 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { GitFacts, PlaceFacts } from '../types/index.d.ts'
+import type { AgentPlace, GitFacts, PlaceFacts } from '../types/index.d.ts'
+import { agentLevels } from './agent.ts'
 import type { GitDirs } from './git.ts'
 import {
   commonDirName, detectState, isDefaultBranch, isSubmoduleDir, parseCommonDir, parseDirs, parseGitFile, parseHead,
   parseRemote, parseRemoteHead, parseStash, parseStatus, parseSync, parseUnmerged, remoteNames, resolvePath,
   topLevelName,
 } from './git.ts'
-import { readPlace, writePlace } from './state.ts'
+import { readPlace, writeAgents, writePlace } from './state.ts'
 
 type Fresh = { cwd: string; remote: string | null }
 type Request = { fresh: Fresh | null }
+type Lane<T> = { isReading: boolean; pending: T | null }
 
 const DIRS_ARGS = ['rev-parse', '--git-dir', '--git-common-dir']
+// A row shows the repository and the branch alone, and one call gives both.
+const LOCATION_ARGS = ['rev-parse', '--abbrev-ref', 'HEAD', '--git-common-dir']
 const STASH_ARGS = ['rev-list', '--walk-reflogs', '--count', 'refs/stash']
 // `all` lists each file of an untracked folder, so the count matches what an add would stage. Counting ahead and
 // behind can be slow on a long divergence, and the sync call has a separate budget for it.
@@ -22,10 +26,8 @@ const SYNC_ARGS = ['rev-list', '--count', '--left-right', 'HEAD...@{u}']
 // The index lock that a status takes to refresh the index would make the person's own git command fail meanwhile.
 const NO_LOCKS = { GIT_OPTIONAL_LOCKS: '0' }
 
-let isReading = false
-// A trigger during a read asks for one more. A later trigger's directory replaces an earlier one's, and a trigger
-// with none keeps it, so a change of directory is never lost to a tool call that follows it.
-let pending: Request | null = null
+const placeLane: Lane<Request> = { isReading: false, pending: null }
+const agentsLane: Lane<true> = { isReading: false, pending: null }
 
 async function runGit(
   $: EngineInterface, cwd: string, timeoutMs: number, args: readonly string[],
@@ -188,11 +190,34 @@ export async function collectPlace(
   return { cwd, git, isMissing: false, remote }
 }
 
-function takePending(): Request | null {
-  const next = pending
-  pending = null
+export async function collectLocation($: EngineInterface, cwd: string, timeoutMs: number): Promise<AgentPlace | null> {
+  const [branch = '', common = ''] = (await runGit($, cwd, timeoutMs, LOCATION_ARGS))?.split(/\r?\n/) ?? []
+  if (branch === '' || common === '') {
+    return null
+  }
+  const commonDir = resolvePath(cwd, common)
+  const [trunks, repoName] = await Promise.all([remoteTrunks($, commonDir), localName($, cwd, timeoutMs, commonDir)])
 
-  return next
+  return repoName === null ? null : { branch, commonDir, isOnDefaultBranch: isDefaultBranch(branch, trunks), repoName }
+}
+
+// Reads of one kind run one at a time, so a git that hangs to the end of its budget never piles reads up behind it.
+// A call during a read asks for one more, and `merge` folds its ask into the one that waits already.
+async function oneAtATime<T>(
+  lane: Lane<T>, request: T, merge: (waiting: T | null, request: T) => T, read: (request: T) => Promise<void>,
+): Promise<void> {
+  if (lane.isReading) {
+    lane.pending = merge(lane.pending, request)
+    return
+  }
+  lane.isReading = true
+  let next: T | null = request
+  while (next !== null) {
+    await read(next).catch(() => undefined)
+    next = lane.pending
+    lane.pending = null
+  }
+  lane.isReading = false
 }
 
 async function readOnce($: EngineInterface, timeoutMs: number, fresh: Fresh | null): Promise<void> {
@@ -203,19 +228,33 @@ async function readOnce($: EngineInterface, timeoutMs: number, fresh: Fresh | nu
   }
 }
 
-// Reads run one at a time, so a git that hangs to the end of its budget never piles reads up behind it.
+// A later trigger's directory replaces an earlier one's, and a trigger with none keeps it, so a change of directory
+// is never lost to a tool call that follows it.
 export async function refreshPlace(
   $: EngineInterface, timeoutMs: number, fresh: { cwd: string; remote: string | null } | null,
 ): Promise<void> {
-  if (isReading) {
-    pending = { fresh: fresh ?? pending?.fresh ?? null }
-    return
-  }
-  isReading = true
-  let request: Request | null = { fresh }
-  while (request !== null) {
-    await readOnce($, timeoutMs, request.fresh).catch(() => undefined)
-    request = takePending()
-  }
-  isReading = false
+  await oneAtATime(
+    placeLane,
+    { fresh },
+    (waiting, request) => ({ fresh: request.fresh ?? waiting?.fresh ?? null }),
+    request => readOnce($, timeoutMs, request.fresh),
+  )
+}
+
+// An agent in the session's own directory shows no place, so that directory is not read. A directory that no listed
+// agent uses leaves the state with this write.
+async function readAgentPlaces($: EngineInterface, timeoutMs: number): Promise<void> {
+  const agents = await $.agent.list()
+  const sessionDir = (await readPlace($))?.cwd ?? null
+  const dirs = new Set(
+    agents.filter(agent => agent.kind === 'local_agent' && agent.cwd !== sessionDir).map(agent => agent.cwd),
+  )
+  const places = await Promise.all([...dirs].map(async dir => [dir, await collectLocation($, dir, timeoutMs)] as const))
+
+  await writeAgents($, { levels: agentLevels(agents), places: Object.fromEntries(places) })
+}
+
+// A read lists the agents anew, so the asks that wait fold into one.
+export async function refreshAgents($: EngineInterface, timeoutMs: number): Promise<void> {
+  await oneAtATime(agentsLane, true, () => true, () => readAgentPlaces($, timeoutMs))
 }

@@ -4,6 +4,8 @@ import type { AgentPlace, GitFacts, PlaceFacts } from '../types/index.d.ts'
 import type { AgentLocation, AgentRow } from './agent.ts'
 import { agentBody, agentChips, agentLevels, fitAgentRow, resolveLocation, rowBudget } from './agent.ts'
 import type { Chip } from './palette.ts'
+import type { HostOptions } from './testing.ts'
+import { agentInfo, fakeHost, locationReads, rowBody, startSession } from './testing.ts'
 
 const NOW = 24000
 
@@ -153,4 +155,148 @@ test('a nested row has two cells less per level', () => {
   expect(rowBudget(100000, 0)).toBe(80)
   expect(agentLevels([{ id: 'a' }, { id: 'b', parentId: 'a' }, { id: 'c', parentId: 'b' }, { id: 'd', parentId: 'x' }]))
     .toEqual({ a: 0, b: 1, c: 2, d: 1 })
+})
+
+const PLAIN = { env: { NO_COLOR: '1' } }
+
+// Each location read gives the same answer, so each directory is a repository named after its own folder.
+const ELSEWHERE: HostOptions = { ...PLAIN, cwd: '/w/app', git: { head: 'feat/y\n.git\n' } }
+
+const EVERY_CHIP = 'activity,branch,context_tokens,cwd,effort,elapsed,model,name'
+
+const START = { agent_id: 'a1', agent_type: 'Explore' }
+
+test('a teammate\'s row stays the engine\'s', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+
+  expect(await rowBody($, host, { kind: 'in_process_teammate' })).toBeUndefined()
+  expect(await rowBody($, host, { kind: 'local_agent' })).toContain('Explore')
+})
+
+test('no chip means the engine\'s row, never an empty body', { options: { hidden_agent_chips: EVERY_CHIP } },
+  async ($, on) => {
+    const host = fakeHost(on)
+    await startSession($, host)
+
+    expect(await rowBody($, host, { contextWindowSize: 200000, effort: 'high', model: 'claude-sonnet-5' }))
+      .toBeUndefined()
+  })
+
+test('a row that the fit leaves with no chip is the engine\'s row, never an empty body',
+  { options: { hidden_agent_chips: 'activity,branch,cwd,effort,elapsed,model,name' } }, async ($, on) => {
+    const host = fakeHost(on, PLAIN)
+    await startSession($, host)
+    const tokens = { contextWindowSize: 200000, tokenCount: 9000 }
+
+    expect(await rowBody($, host, { ...tokens, columns: 144 })).toBe('9K/200K (5%)')
+    expect(await rowBody($, host, { ...tokens, columns: 10 })).toBeUndefined()
+  })
+
+test('the body holds no escape code without color', async ($, on) => {
+  const host = fakeHost(on, PLAIN)
+  await startSession($, host)
+  const body = await rowBody($, host)
+
+  expect(body).toContain('Explore')
+  expect(body).not.toContain('\u{1b}')
+})
+
+test('the body holds 24-bit color in an empty environment', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+
+  expect(await rowBody($, host)).toContain('\u{1b}[38;2;')
+})
+
+test('a control character in a name or an activity never reaches the body', async ($, on) => {
+  const host = fakeHost(on, PLAIN)
+  await startSession($, host)
+  const body = await rowBody($, host, { description: 'a\u{1b}[2Jb', label: 'c\u{1b}]8;;x\u{7}d', type: '' })
+
+  expect(body).toContain('a[2Jb')
+  expect(body).toContain('c]8;;xd')
+})
+
+test('the elapsed time reads the clock at each ask', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  // Short of a tick, so the clock runs ahead of the tick's last write.
+  await host.clock.advance(5000)
+
+  expect(await rowBody($, host, { startTime: host.clock.now() - 65000 })).toContain('1m05s')
+})
+
+test('the agents\' places follow the agent list', async ($, on) => {
+  const host = fakeHost(on, {
+    ...ELSEWHERE,
+    agents: [
+      agentInfo({ cwd: '/w/other', id: 'a1' }),
+      agentInfo({ cwd: '/w/other', id: 'a2' }),
+      agentInfo({ cwd: '/w/app', id: 'a3' }),
+    ],
+  })
+  await startSession($, host)
+  await host.clock.advance(10000)
+  expect(locationReads(host)).toEqual(['/w/other'])
+  expect(await rowBody($, host, { cwd: '/w/other' })).toContain('⎇ other/feat/y')
+
+  host.agents = []
+  await host.clock.advance(10000)
+  expect(await rowBody($, host, { cwd: '/w/other' })).not.toContain('⎇')
+})
+
+test('no agent\'s directory is read with the agent rows off', { options: { agent_rows: false } }, async ($, on) => {
+  const host = fakeHost(on, { ...ELSEWHERE, agents: [agentInfo({ cwd: '/w/other' })] })
+  await startSession($, host)
+  await host.clock.advance(10000)
+  await $.classic.SubagentStart(START)
+  await host.clock.settle()
+
+  expect(locationReads(host)).toEqual([])
+})
+
+test('a start during a read gives one more read', async ($, on) => {
+  const host = fakeHost(on, { ...ELSEWHERE, agents: [agentInfo({ cwd: '/w/other' })] })
+  await startSession($, host)
+  host.runDelayMs = 1000
+  // The first start begins a read that waits on git, and the two after it arrive while it waits.
+  await $.classic.SubagentStart(START)
+  host.agents.push(agentInfo({ cwd: '/w/second', id: 'a2' }))
+  await $.classic.SubagentStart({ ...START, agent_id: 'a2' })
+  host.agents.push(agentInfo({ cwd: '/w/third', id: 'a3' }))
+  await $.classic.SubagentStart({ ...START, agent_id: 'a3' })
+  await host.clock.advance(1000)
+  await host.clock.advance(1000)
+
+  expect(host.listReads).toBe(2)
+  expect(await rowBody($, host, { cwd: '/w/third', id: 'a3' })).toContain('⎇ third/feat/y')
+})
+
+test('a nested row is fit to its level in the agent list', { options: { hidden_agent_chips: 'elapsed' } },
+  async ($, on) => {
+    const host = fakeHost(on, {
+      ...ELSEWHERE,
+      agents: [
+        agentInfo({ id: 'a1' }),
+        agentInfo({ id: 'a2', parentId: 'a1' }),
+        agentInfo({ id: 'a3', parentId: 'a2' }),
+      ],
+    })
+    await startSession($, host)
+    await host.clock.advance(10000)
+
+    // 25 cells hold the name and the activity whole.
+    expect(await rowBody($, host, { columns: 25, id: 'a8' })).toBe('Explore │ List repo files')
+    expect(await rowBody($, host, { columns: 25, id: 'a3', parentId: 'a2' })).toBe('Explore │ List repo …')
+    expect(await rowBody($, host, { columns: 25, id: 'a9', parentId: 'a3' })).toBe('Explore │ List repo fi…')
+  })
+
+test('an agent with no effort of its own shows the effort of its last request', async ($, on) => {
+  const host = fakeHost(on, PLAIN)
+  await startSession($, host)
+  const lastRequest = { at: host.clock.now(), effort: 'high' as const, model: 'claude-sonnet-5' }
+
+  expect(await rowBody($, host, { lastRequest })).toContain('high')
+  expect(await rowBody($, host, { effort: 'low', lastRequest })).not.toContain('high')
 })

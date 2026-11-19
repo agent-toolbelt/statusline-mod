@@ -78,6 +78,7 @@ export type UsageFacts = {
 declare module 'claude-code' {
   interface PluginState {
     'statusline-mod': {
+      agents: AgentFacts
       env: EnvFacts
       now: number
       place: PlaceFacts | null

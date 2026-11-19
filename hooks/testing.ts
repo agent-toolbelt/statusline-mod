@@ -1,4 +1,6 @@
-import type { On, ProcessRunResult, RenderPropsOf, SessionUsage, TurnStepResult, TurnUsage } from 'claude-code'
+import type {
+  AgentInfo, On, ProcessRunResult, RenderPropsOf, SessionUsage, TurnStepResult, TurnUsage,
+} from 'claude-code'
 import { expect, mock } from 'claude-code/testing'
 import type { Engine, FoundElement, MockClock, Mounted } from 'claude-code/testing'
 
@@ -10,7 +12,7 @@ const CLOCK_START = 1794996200000
 // What `session.authorize` hands out, so a request can be checked for it.
 const HANDLE = 'handle-of-the-session'
 
-export type GitCall = 'dirs' | 'stash' | 'status' | 'sync' | 'unmerged'
+export type GitCall = 'dirs' | 'head' | 'stash' | 'status' | 'sync' | 'unmerged'
 
 // A text is the output of a call that exits with 0. A call with no answer rejects, as one does that runs out of
 // time or finds no git to run.
@@ -27,6 +29,7 @@ export type HttpAnswer = {
 type Kind = 'api-key' | 'bearer'
 
 export type HostOptions = {
+  agents?: readonly AgentInfo[]
   // The answers of `http.fetch` by address. An address with no answer rejects, as a refused request does.
   answers?: Readonly<Record<string, HttpAnswer>>
   // The kind of the session's credential. Left out, `session.authorize` answers null, as for a session with no login.
@@ -63,6 +66,8 @@ export type Request = {
 }
 
 export type FakeHost = {
+  // What `agent.list` answers, read at each call.
+  agents: AgentInfo[]
   // The answers of `http.fetch` by address, read at each call.
   answers: Record<string, HttpAnswer>
   clock: MockClock
@@ -71,10 +76,14 @@ export type FakeHost = {
   // What `session.cwd` answers, read at each call. null leaves the call without an answer.
   cwd: string | null
   dirs: Set<string>
+  // The props of each agent row that reached the engine's own row, oldest first.
+  drawnRows: RenderPropsOf['AgentRow'][]
   // The file system, each path with its text, read at each call.
   files: Record<string, string>
   // What each git call answers, read at each call.
   git: GitAnswers
+  // How many times the mod read the agent list.
+  listReads: number
   // What `session.model` answers, read at each call.
   model: string
   // How long a process waits for the clock, read at each call, so a test can raise events while a git read is under
@@ -115,6 +124,9 @@ function gitCall(argv: readonly string[]): GitCall | null {
   if (command === 'rev-parse' && argv.includes('--git-dir')) {
     return 'dirs'
   }
+  if (command === 'rev-parse' && argv.includes('--abbrev-ref')) {
+    return 'head'
+  }
   if (command === 'rev-list') {
     return argv.includes('refs/stash') ? 'stash' : 'sync'
   }
@@ -131,13 +143,16 @@ function ranWith(stdout: string): ProcessRunResult {
 export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
   const clock = mock.clock(on, { now: CLOCK_START })
   const host: FakeHost = {
+    agents: [...(options.agents ?? [])],
     answers: { ...options.answers },
     clock,
     credential: options.credential ?? null,
     cwd: options.cwd ?? null,
     dirs: new Set(options.dirs),
+    drawnRows: [],
     files: { ...options.files },
     git: { ...options.git },
+    listReads: 0,
     model: options.model ?? 'claude-fable-5-2',
     requests: [],
     runDelayMs: 0,
@@ -185,6 +200,16 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
   on('classic.SessionStart', () => ({}))
   on('classic.PostModelSwitch', () => ({}))
   on('classic.CwdChanged', () => ({}))
+  on('classic.SubagentStart', () => ({}))
+  on('agent.list', () => {
+    host.listReads += 1
+    return { value: [...host.agents] }
+  })
+  // The engine's own row, beneath the mod's hook, so a test sees the body that the mod set or its absence.
+  on('ui.render', { component: 'AgentRow' }, (_, e, next) => {
+    host.drawnRows.push(e.props)
+    return next(e)
+  })
   on('turn.complete', (_, e) => ({ text: e.answer }))
   on('tool.call', () => ({ result: null, text: '' }))
   on('session.cwd', () => {
@@ -349,6 +374,48 @@ export async function bandChips($: Engine, props: Partial<RenderPropsOf['AbovePr
 // Each read of the place starts with one call for the git directories.
 export function gitReads(host: FakeHost): number {
   return host.runs.filter(run => gitCall(run.argv) === 'dirs').length
+}
+
+// The directory of each location read of an agent's place, oldest first.
+export function locationReads(host: FakeHost): (string | null)[] {
+  return host.runs.filter(run => gitCall(run.argv) === 'head').map(run => run.cwd)
+}
+
+// A running Explore agent in `/w/app` that started as the clock did.
+export function agentInfo(known: Partial<AgentInfo>): AgentInfo {
+  return {
+    cwd: '/w/app',
+    description: 'List repo files',
+    hasRow: true,
+    id: 'a1',
+    kind: 'local_agent',
+    label: 'List repo files',
+    startTime: CLOCK_START,
+    status: 'running',
+    taskStatus: 'running',
+    tokenCount: 0,
+    tokenSamples: [],
+    type: 'Explore',
+    ...known,
+  }
+}
+
+// The body that reached the engine's own row, undefined where the mod left the row to the engine.
+export async function rowBody(
+  $: Engine, host: FakeHost, props: Partial<RenderPropsOf['AgentRow']> = {},
+): Promise<string | undefined> {
+  const seen = host.drawnRows.length
+  const ui = await $.ui.mount({
+    component: 'AgentRow',
+    plugin: 'statusline-mod',
+    props: { ...agentInfo({}), columns: 144, isHidden: false, rowIds: ['a1'], ...props },
+    surface: 'terminal',
+  })
+  await ui.unmount()
+  // A row that reached no hook would read as one with no body.
+  expect(host.drawnRows.length).toBeGreaterThan(seen)
+
+  return host.drawnRows.at(-1)?.body
 }
 
 // A span of the band found by its exact text, so the row that holds it is passed over.
