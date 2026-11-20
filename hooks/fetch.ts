@@ -8,6 +8,7 @@ import type { Options } from './options.ts'
 import { readUsage, updateSession, writeUsage } from './state.ts'
 import {
   EMPTY_USAGE, isDue, keepOwnBody, nextBackoffMs, parseProfile, parseUsage, readRecord, retryAfterMs, storeKey,
+  withFigures,
 } from './usage.ts'
 
 const ONE_HOUR = 3600000
@@ -107,9 +108,7 @@ async function emptyRecord($: EngineInterface, held: LoginMemory): Promise<void>
   try {
     const record = readRecord(await $.store.get(address))
     if (record !== null && record.body !== null) {
-      await $.store.set(address, {
-        backoffMs: record.backoffMs, body: null, failure: record.failure, fetchedAt: null, nextAt: record.nextAt,
-      })
+      await $.store.set(address, withFigures(record, null))
     }
   } catch {
     // The step that follows takes the earlier login's figures off the line and must run whether or not the store took
@@ -120,8 +119,7 @@ async function emptyRecord($: EngineInterface, held: LoginMemory): Promise<void>
 // The numbers in the state belong to the login of the profile answer that the memory holds. An answer that differs
 // from it in its key or its email names a second login, and the numbers leave in the same write, after the windows
 // that the client measured. Two profiles with no key can differ in the email alone. With no answer fetched before,
-// the numbers were fetched and the windows measured with this session's own credential, and both stay. The memory
-// comes before the state's write, so a write that does not land leaves a memory that describes no state.
+// the numbers were fetched and the windows measured with this session's own credential, and both stay.
 async function askProfile(
   $: EngineInterface, facts: UsageFacts, held: LoginMemory, handle: string, intervalMs: number,
 ): Promise<{ facts: UsageFacts; held: LoginMemory }> {
@@ -156,22 +154,12 @@ async function askProfile(
     },
     usage: isSecondLogin ? null : facts.usage,
   }
-  // The step comes before the memory changes, because a state write that rejects ends the round and the next round has
-  // no memory of the earlier key.
-  if (parsed.key !== held.key) {
-    await emptyRecord($, held)
-  }
-  if (isSecondLogin) {
-    await dropMeasured($)
-  }
-  memory = learned
-  await writeUsage($, next)
+  await replaceMemory($, parsed.key !== held.key ? held : null, learned, next, isSecondLogin)
 
   return { facts: next, held: learned }
 }
 
-// The band shows the last good numbers through an outage, and the time of their fetch lets them turn stale on their
-// real age.
+// The band shows the last good numbers through an outage.
 function settled(
   record: UsageRecord | null, answer: HttpResponse | null, sentAt: number, answeredAt: number, intervalMs: number,
 ): UsageRecord {
@@ -179,15 +167,7 @@ function settled(
   if (body !== null) {
     return { backoffMs: null, body, failure: null, fetchedAt: sentAt, nextAt: sentAt + intervalMs }
   }
-  const { backoffMs, failure, nextAt } = booked(record?.backoffMs ?? null, answer, answeredAt)
-
-  return {
-    backoffMs,
-    body: record?.body ?? null,
-    failure,
-    fetchedAt: record?.fetchedAt ?? null,
-    nextAt,
-  }
+  return withFigures(booked(record?.backoffMs ?? null, answer, answeredAt), record)
 }
 
 // While the request is under way the claim stands in the state, in a second session's or in this one's where it has
@@ -247,25 +227,24 @@ async function askSharedUsage(
     (latest.fetchedAt > now || own.failure !== null)
   const final = isNewer ? latest : own
   if (!isNewer) {
-    // A second session can empty the record while this request is under way, so the figures are those of the read
-    // after the answer.
-    await $.store.set(address, own.failure === null ? own : {
-      backoffMs: own.backoffMs,
-      body: latest?.body ?? null,
-      failure: own.failure,
-      fetchedAt: latest?.fetchedAt ?? null,
-      nextAt: own.nextAt,
-    })
+    // A second session can empty the record while this request is under way.
+    await $.store.set(address, own.failure === null ? own : withFigures(own, latest))
   }
   await writeUsage($, { ...facts, usage: final })
 }
 
-// The windows leave first: a drop that fails ends the round with the memory and the state as they were, so the next
-// round starts over and drops again. The memory comes before the state's write, so a write that does not land leaves
-// a memory that describes no state, and the next round starts over again.
-async function startOver(
-  $: EngineInterface, held: LoginMemory | null, next: UsageFacts, hasEarlierWindows: boolean,
+// The earlier memory's record empties first, before the memory changes: a state write that rejects ends the round, and
+// the next round has no memory of the earlier key. The windows leave before the memory changes too: a drop that fails
+// ends the round with the memory and the state as they were, so the next round tries again. The memory comes before
+// the state's write, so a write that does not land leaves a memory that describes no state. After a start over the
+// next round then starts over again, and after a profile answer it asks the profile again.
+async function replaceMemory(
+  $: EngineInterface, earlier: LoginMemory | null, held: LoginMemory | null, next: UsageFacts,
+  hasEarlierWindows: boolean,
 ): Promise<void> {
+  if (earlier !== null) {
+    await emptyRecord($, earlier)
+  }
   if (hasEarlierWindows) {
     await dropMeasured($)
   }
@@ -300,7 +279,7 @@ async function runRound($: EngineInterface, options: Options, env: EnvFacts): Pr
     const hasMemory = memory !== null
     forgetLogin()
     if (hasMemory || credential !== facts.credential) {
-      await startOver($, null, { ...EMPTY_USAGE, credential }, hasMemory || facts.credential === 'bearer')
+      await replaceMemory($, null, null, { ...EMPTY_USAGE, credential }, hasMemory || facts.credential === 'bearer')
     }
     return
   }
@@ -320,15 +299,10 @@ async function runRound($: EngineInterface, options: Options, env: EnvFacts): Pr
   if (described === null || credential !== facts.credential || hasLoginChanged(described.read, login)) {
     held = { email: null, generation: facts.generation + 1, key: null, read: login }
     current = { ...EMPTY_USAGE, credential, generation: held.generation }
-    // The step comes before the memory changes, because a state write that rejects ends the round and the next round
-    // has no memory of the earlier key.
-    if (described !== null) {
-      await emptyRecord($, described)
-    }
     // A start over with a memory follows a login change or a state write that did not land, and after both the mod
     // cannot name the login of the windows that the client measured, so they leave. A null memory stands for a
     // reload, whose start emptied the windows, or for a round that could not ask.
-    await startOver($, held, current, memory !== null)
+    await replaceMemory($, described, held, current, memory !== null)
   } else {
     held = { ...described, read: login }
     memory = held
