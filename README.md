@@ -25,7 +25,7 @@ of each running subagent in the agent list.
   file counts, stash, sync, operation state and a mark for a linked worktree
 - A fixed 24-bit palette that does not depend on the terminal's own colors, with `NO_COLOR` respected
 - Chips that stay hidden while the mod has no data for them, so a clean repository gives a short line and a merge
-  conflict or an expired prompt cache stands out
+  conflict or an expired prompt cache stands out. The context chip keeps its place with dashes until the first count
 - A cache age that changes color against the cache lifetime of the main conversation's requests, so the chip warns as
   the real expiry comes near
 - A clickable branch chip that opens the repository's web page (on by default, in Ghostty, iTerm2 and the VS Code
@@ -176,7 +176,7 @@ The tables below list the chips of each line from left to right.
 
 | Chip | Coloring |
 | --- | --- |
-| `context_tokens` | Token counts blue, the glyph `⌸` and the punctuation comment, the share on the fill scale |
+| `context_tokens` | Token counts blue, the glyph `⌸`, the punctuation and the dashes of a missing count comment, the share on the fill scale |
 | `cache` | Label comment, share green |
 | `cache_age` | Label comment. The age is comment, then amber and then red, at the marks of the main conversation's cache lifetime (below) |
 | `model` | Magenta |

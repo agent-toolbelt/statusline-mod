@@ -89,12 +89,18 @@ test('the context chip shows the engine\'s count', () => {
   const context = { contextPercent: 41, contextTokens: 412000, contextWindow: 1000000 }
 
   expect(textOf(sessionChips(facts(context), 0), 'context_tokens')).toBe('⌸ 412K/1M (41%)')
-  expect(textOf(sessionChips(facts({ ...context, contextWindow: null }), 0), 'context_tokens')).toBeUndefined()
+})
+
+test('the context chip keeps its place with dashes before a count', () => {
+  const window = { contextPercent: null, contextTokens: null, contextWindow: 1000000 }
+
+  expect(textOf(sessionChips(facts(window), 0), 'context_tokens')).toBe('⌸ -/1M (-%)')
+  expect(textOf(sessionChips(facts({ ...window, contextWindow: null }), 0), 'context_tokens')).toBe('⌸ -/- (-%)')
 })
 
 test('a model id with nothing left to draw gives no chip', () => {
   expect(textOf(sessionChips(facts({ model: 'claude-fable-5-2' }), 0), 'model')).toBe('Fable 5.2')
-  expect(sessionChips(facts({ model: '\u{1b}\u{7}' }), 0)).toEqual([])
+  expect(textOf(sessionChips(facts({ model: '\u{1b}\u{7}' }), 0), 'model')).toBeUndefined()
 })
 
 test('a hidden chip leaves before the fit', () => {

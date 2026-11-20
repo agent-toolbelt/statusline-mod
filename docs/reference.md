@@ -35,6 +35,9 @@ drops.
 `cache`, `cache_age` and `effort` describe the last request of the main conversation. They stay hidden until the first
 request of a new conversation, and a resumed conversation takes them from the end of its transcript.
 
+`context_tokens` follows each request of the main conversation. While the client has no count for the conversation,
+before its first request and after `/clear`, the chip shows dashes in the comment color, such as `⌸ -/1M (-%)`.
+
 `cache_age` counts from the start of the request, which is where the lifetime of the cache starts. Its number changes
 color at two marks, which the README lists under [First line](../README.md#first-line).
 

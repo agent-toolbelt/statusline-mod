@@ -137,7 +137,7 @@ test('/clear drops the facts of the earlier conversation, and a compaction keeps
 
   await $.classic.SessionStart({ source: 'clear' })
   await host.clock.settle()
-  expect(await bandChips($)).toEqual(['Fable 5.2'])
+  expect(await bandChips($)).toEqual(['⌸ -/1M (-%)', 'Fable 5.2'])
 })
 
 test('a resume does not wait for its transcript', async ($, on) => {
@@ -231,7 +231,7 @@ test('a seed of the earlier conversation does not land after /clear', async ($, 
   await $.classic.SessionStart({ source: 'clear' })
   await host.clock.advance(1000)
 
-  expect(await bandChips($)).toEqual(['Fable 5.2'])
+  expect(await bandChips($)).toEqual(['⌸ -/1M (-%)', 'Fable 5.2'])
 })
 
 test('a seed of the start does not land after a /clear during the start\'s reads', async ($, on) => {
@@ -242,7 +242,7 @@ test('a seed of the start does not land after a /clear during the start\'s reads
   await $.classic.SessionStart({ source: 'clear' })
   await host.clock.advance(1000)
 
-  expect(await bandChips($)).toEqual(['Fable 5.2'])
+  expect(await bandChips($)).toEqual(['⌸ -/1M (-%)', 'Fable 5.2'])
 })
 
 test('an agent\'s session event leaves the facts alone', async ($, on) => {
@@ -255,7 +255,9 @@ test('an agent\'s session event leaves the facts alone', async ($, on) => {
   expect(await bandChips($)).toContain('cache:80%')
 })
 
-test('a band with no chip is the engine\'s node', { options: { hidden_chips: 'model' } }, async ($, on) => {
+const NO_CHIP = { options: { hidden_chips: 'context_tokens,model' } }
+
+test('a band with no chip is the engine\'s node', NO_CHIP, async ($, on) => {
   const host = fakeHost(on)
   // Stands for the engine's own node, which the band yields to.
   on('ui.render', { component: 'AbovePrompt' }, ($$, e) => {

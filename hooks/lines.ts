@@ -21,17 +21,26 @@ export function ratioSpans(used: string, limit: string, share: string, amountCol
   ]
 }
 
-function contextChip(facts: SessionFacts): Chip | null {
+const UNKNOWN = '-'
+
+// The engine has no count before the first request of a conversation, and the chip keeps its place with dashes in
+// the comment color so that the line does not shift when the count arrives.
+function contextChip(facts: SessionFacts): Chip {
   const { contextPercent: percent, contextTokens: tokens, contextWindow: size } = facts
-  if (percent === null || tokens === null || size === null || size <= 0) {
-    return null
+  const glyph = span('⌸ ', 'comment')
+  const hasSize = size !== null && size > 0
+  if (percent === null || tokens === null || !hasSize) {
+    const limit = hasSize ? formatTokens(size) : UNKNOWN
+    const spans = ratioSpans(UNKNOWN, limit, `${UNKNOWN}%`, 'comment', 'comment')
+
+    return { name: 'context_tokens', spans: [glyph, ...spans] }
   }
   const share = Math.min(Math.max(percent, 0), 100)
 
   return {
     name: 'context_tokens',
     spans: [
-      span('⌸ ', 'comment'),
+      glyph,
       ...ratioSpans(formatTokens(tokens), formatTokens(size), `${Math.round(share)}%`, 'blue', fillColor(share)),
     ],
   }
