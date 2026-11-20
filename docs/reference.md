@@ -210,7 +210,11 @@ describes. The mod sees a switch between two subscription logins only through th
 answer. Until one of the two shows the switch, a session that shares its answer writes the figures of the new login to
 the record of the earlier one, and its line 3 can show those figures beside the email and the plan of the earlier login.
 The file can show the switch late or not at all, and the next profile answer can be up to an hour away, or more while
-that route fails.
+that route fails. In the round that shows the switch, the session takes the figures out of the earlier login's record in
+the store, so that the figures of the new login do not wait there for the next session of the earlier one. The record
+keeps the time of its next try. The session tries this one time, and only while it still holds the key of the earlier
+login. The figures stay where the store refuses the read or the write, where the session ends or the mod reloads before
+that round, and where a round with no subscription credential came first.
 
 While the mod cannot read the file at all, as with a file above 32 MiB, a file whose text is no JSON object or a missing
 file, it cannot see a change of the login there. A switch between two subscription logins then shows only in the answer
@@ -278,10 +282,12 @@ until that time. The store has no write that tests a value first, so two session
 moment can both ask. The record holds the present backoff, the reset times and shares of the windows, the spend figures,
 the time of the fetch and the time of the next try. While the usage route fails, the record also holds the status of
 that route's last failed request. A session writes new figures to the record only from a good answer to the usage
-request of the same round. Figures that it fetched earlier, while it shared no record, never reach the record. The
-answer stays in the session state alone while the config file does not name the two ids of the profile answer, while the
-mod cannot read the file, and while the mod has no key for the store: the profile names no organization, or the profile
-route has named no account yet.
+request of the same round. Figures that it fetched earlier, while it shared no record, never reach the record. A session
+takes the figures out of a record in one case: its config file or a profile answer shows that the session left the login
+of that record. A request that fails writes the figures that the record holds at that moment, so it puts back none that
+left the record while the request was under way. The answer stays in the session state alone while the config file does
+not name the two ids of the profile answer, while the mod cannot read the file, and while the mod has no key for the
+store: the profile names no organization, or the profile route has named no account yet.
 
 ### When no request leaves
 
