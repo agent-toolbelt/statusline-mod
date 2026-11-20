@@ -99,6 +99,10 @@ export type FakeHost = {
   model: string
   // The path of each file read that the mod asked for, oldest first.
   reads: string[]
+  // How many of the store's next reads reject, counted down by each one.
+  refusedStoreReads: number
+  // How many of the store's next writes reject, counted down by each one.
+  refusedStoreWrites: number
   // How long a process waits for the clock, read at each call, so a test can raise events while a git read is under
   // way.
   runDelayMs: number
@@ -174,6 +178,8 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
     listReads: 0,
     model: options.model ?? 'claude-fable-5-2',
     reads: [],
+    refusedStoreReads: 0,
+    refusedStoreWrites: 0,
     requests: [],
     runDelayMs: 0,
     runs: [],
@@ -196,8 +202,18 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
   })
 
   // The engine keeps a value as JSON, so a reader never holds the object that the writer passed.
-  on('store.get', (_, e) => ({ value: host.store.get(e.key) }))
+  on('store.get', (_, e) => {
+    if (host.refusedStoreReads > 0) {
+      host.refusedStoreReads -= 1
+      throw new Error('no store call')
+    }
+    return { value: host.store.get(e.key) }
+  })
   on('store.set', (_, e) => {
+    if (host.refusedStoreWrites > 0) {
+      host.refusedStoreWrites -= 1
+      throw new Error('no store call')
+    }
     host.store.set(e.key, JSON.parse(JSON.stringify(e.value)))
     return { value: undefined }
   })

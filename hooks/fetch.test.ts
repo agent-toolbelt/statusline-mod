@@ -361,6 +361,19 @@ test('a login switch drops the numbers at once', LINE_ON, async ($, on) => {
   await host.clock.advance(5000)
 })
 
+test('a login change in the config file empties the record of the earlier login', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: { session: { percent: 23 } } })
+
+  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b","organizationUuid":"o-b"}}')
+  host.answers[PROFILE] = ACCOUNT_B
+  await host.clock.advance(10000)
+  expect(host.store.get(storeKey('a/o-a'))).toEqual({
+    backoffMs: null, body: null, failure: null, fetchedAt: null, nextAt: 1794996260000,
+  })
+})
+
 test('a login change whose start over did not land shows no figure of the earlier login', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: { status: 500, text: '' }, [USAGE]: USED_23 } })
   // While the switch is on, the engine takes no write of the usage state.
@@ -496,6 +509,18 @@ test('a profile that names a second account drops the first one\'s numbers', LIN
   expect(during).toContain('b@example.com')
   expect(during).not.toContain('5h:23%')
   await host.clock.advance(5000)
+})
+
+test('a profile answer of a second login empties the record of the earlier login', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  // The profile is asked again one hour after the first round.
+  await host.clock.advance(3590000)
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: { session: { percent: 23 } } })
+
+  host.answers[PROFILE] = ACCOUNT_B
+  await host.clock.advance(10000)
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: null, fetchedAt: null })
 })
 
 test('a profile answer whose write did not land shows no email of it', LINE_ON, async ($, on) => {
@@ -646,11 +671,12 @@ test('a round whose config file changed during the read asks no route', LINE_ON,
   // The usage route is due in this round, one interval after the first fetch.
   await host.clock.advance(10000)
   expect(host.requests.length).toBe(2)
+  // The round that read two versions of the file left the record of the earlier login with its first fetch.
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ fetchedAt: 1794996200000 })
 
   await host.clock.advance(10000)
   expect(sent(host, PROFILE)).toBe(2)
-  // The record of the earlier login still holds its first fetch, and the new login has a record of its own.
-  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ fetchedAt: 1794996200000 })
+  // The new login has a record of its own.
   expect(host.store.get(storeKey('b/o-b'))).toMatchObject({ body: { session: { percent: 23 } } })
 })
 
@@ -759,6 +785,21 @@ test('a failed request keeps the stored figures in the shared record', LINE_ON, 
   })
 })
 
+test('a failed request puts back no figures that left the record during the request', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  host.answers[USAGE] = { delayMs: 5000, status: 500, text: '' }
+  // The usage route is due one interval after the first fetch, and its request is under way for 5 seconds.
+  await host.clock.advance(60000)
+
+  // A second session empties the record, as it does when it sees a switch of its login.
+  host.store.set(storeKey('a/o-a'), {
+    backoffMs: null, body: null, failure: null, fetchedAt: null, nextAt: 1794996320000,
+  })
+  await host.clock.advance(5000)
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: null, failure: 500, fetchedAt: null })
+})
+
 test('a second failure in a row waits four minutes under a shared record', LINE_ON, async ($, on) => {
   const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: ACCOUNT_A, [USAGE]: { status: 500, text: '' } } })
   await startSession($, host)
@@ -832,6 +873,100 @@ test('a profile of a different login than the config file\'s shares no record', 
 
   expect(await bandText($)).toContain('5h:23%')
   expect([...host.store.keys()]).toEqual([storeKey('u-1/o-2')])
+})
+
+test('a login change empties no record under a key that the config file did not confirm', LINE_ON, async ($, on) => {
+  // The profile names the account `b` while the config file still names `a`, so the session shares nothing.
+  const host = fakeHost(on, { ...STOCK, answers: { [PROFILE]: ACCOUNT_B, [USAGE]: USED_23 } })
+  // A second session's record of the account `b`, fetched as the clock started.
+  host.store.set(storeKey('b/o-b'), stored(80, 1794996200000))
+  await startSession($, host)
+
+  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b","organizationUuid":"o-b"}}')
+  await host.clock.advance(10000)
+  expect(host.store.get(storeKey('b/o-b'))).toEqual(stored(80, 1794996200000))
+})
+
+test('a new email under the same key keeps the figures of the shared record', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  // The profile is asked again one hour after the first round.
+  await host.clock.advance(3590000)
+
+  host.answers[PROFILE] = {
+    status: 200,
+    text: '{"account":{"uuid":"a","email":"new@example.com","has_claude_max":true},' +
+      '"organization":{"uuid":"o-a","rate_limit_tier":"default_claude_max_20x"}}',
+  }
+  host.answers[USAGE] = { status: 500, text: '' }
+  await host.clock.advance(10000)
+  expect(await bandText($)).toContain('5h:23%')
+})
+
+test('a store that refuses the read of the earlier record still starts the round over', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  expect(await bandText($)).toContain('5h:23%')
+
+  // The first store read of the next round is the read of the earlier login's record.
+  host.refusedStoreReads = 1
+  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b","organizationUuid":"o-b"}}')
+  host.answers[PROFILE] = ACCOUNT_B
+  host.answers[USAGE] = { status: 200, text: '{"five_hour":{"utilization":57}}' }
+  await host.clock.advance(10000)
+  expect(await bandText($)).toContain('5h:57%')
+})
+
+test('a store that refuses the write of the earlier record still starts the round over', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  expect(await bandText($)).toContain('5h:23%')
+
+  // The first store write of the next round is the one that empties the earlier login's record.
+  host.refusedStoreWrites = 1
+  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b","organizationUuid":"o-b"}}')
+  host.answers[PROFILE] = ACCOUNT_B
+  host.answers[USAGE] = { status: 200, text: '{"five_hour":{"utilization":57}}' }
+  await host.clock.advance(10000)
+  expect(await bandText($)).toContain('5h:57%')
+})
+
+test('a login change whose state write rejects still empties the earlier record', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  // While the switch is on, each write of the usage state rejects.
+  let isRejected = false
+  on('state.set', (_, e, next) => {
+    if (isRejected && e.key === 'usage') {
+      return { deny: 'no write' }
+    }
+    return next(e)
+  })
+  await startSession($, host)
+
+  rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b","organizationUuid":"o-b"}}')
+  isRejected = true
+  await host.clock.advance(10000)
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: null, fetchedAt: null })
+})
+
+test('a second login whose state write rejects still empties the earlier record', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  // While the switch is on, each write of the usage state rejects.
+  let isRejected = false
+  on('state.set', (_, e, next) => {
+    if (isRejected && e.key === 'usage') {
+      return { deny: 'no write' }
+    }
+    return next(e)
+  })
+  await startSession($, host)
+  // The profile is asked again one hour after the first round.
+  await host.clock.advance(3590000)
+
+  host.answers[PROFILE] = ACCOUNT_B
+  isRejected = true
+  await host.clock.advance(10000)
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: null, fetchedAt: null })
 })
 
 test('a profile that the config file does not confirm is asked again after each interval', LINE_ON, async ($, on) => {

@@ -95,6 +95,28 @@ export async function dropMeasured($: EngineInterface): Promise<void> {
   await updateSession($, facts => ({ ...facts, liveSession: null, liveWeek: null }))
 }
 
+// A session whose credential changed while the config file still named the earlier login can have written the new
+// login's figures under the earlier key, and the round that shows the switch is the first one that can tell. The
+// schedule stays, because a wait that the usage route asked for belongs to the next session of that login too.
+async function emptyRecord($: EngineInterface, held: LoginMemory): Promise<void> {
+  const key = confirmedKey(held)
+  if (key === null) {
+    return
+  }
+  const address = storeKey(key)
+  try {
+    const record = readRecord(await $.store.get(address))
+    if (record !== null && record.body !== null) {
+      await $.store.set(address, {
+        backoffMs: record.backoffMs, body: null, failure: record.failure, fetchedAt: null, nextAt: record.nextAt,
+      })
+    }
+  } catch {
+    // The step that follows takes the earlier login's figures off the line and must run whether or not the store took
+    // this one.
+  }
+}
+
 // The numbers in the state belong to the login of the profile answer that the memory holds. An answer that differs
 // from it in its key or its email names a second login, and the numbers leave in the same write, after the windows
 // that the client measured. Two profiles with no key can differ in the email alone. With no answer fetched before,
@@ -133,6 +155,11 @@ async function askProfile(
       backoffMs: null, failure: null, fetchedAt: now, nextAt: now + lifeMs, plan: parsed.plan, tier: parsed.tier,
     },
     usage: isSecondLogin ? null : facts.usage,
+  }
+  // The step comes before the memory changes, because a state write that rejects ends the round and the next round has
+  // no memory of the earlier key.
+  if (parsed.key !== held.key) {
+    await emptyRecord($, held)
   }
   if (isSecondLogin) {
     await dropMeasured($)
@@ -220,11 +247,13 @@ async function askSharedUsage(
     (latest.fetchedAt > now || own.failure !== null)
   const final = isNewer ? latest : own
   if (!isNewer) {
+    // A second session can empty the record while this request is under way, so the figures are those of the read
+    // after the answer.
     await $.store.set(address, own.failure === null ? own : {
       backoffMs: own.backoffMs,
-      body: claim.body,
+      body: latest?.body ?? null,
       failure: own.failure,
-      fetchedAt: claim.fetchedAt,
+      fetchedAt: latest?.fetchedAt ?? null,
       nextAt: own.nextAt,
     })
   }
@@ -291,6 +320,11 @@ async function runRound($: EngineInterface, options: Options, env: EnvFacts): Pr
   if (described === null || credential !== facts.credential || hasLoginChanged(described.read, login)) {
     held = { email: null, generation: facts.generation + 1, key: null, read: login }
     current = { ...EMPTY_USAGE, credential, generation: held.generation }
+    // The step comes before the memory changes, because a state write that rejects ends the round and the next round
+    // has no memory of the earlier key.
+    if (described !== null) {
+      await emptyRecord($, described)
+    }
     // A start over with a memory follows a login change or a state write that did not land, and after both the mod
     // cannot name the login of the windows that the client measured, so they leave. A null memory stands for a
     // reload, whose start emptied the windows, or for a round that could not ask.
