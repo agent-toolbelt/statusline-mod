@@ -325,10 +325,10 @@ test('a band with no width drops no chip', async ($, on) => {
     .toEqual(['⌸ 412K/1M (41%)', 'cache:80%', 'cache_age:0s', 'Fable 5.2', 'high'])
 })
 
+// The engine's own model read still answers the earlier model while the event's hooks run.
 test('a model switch redraws the model chip', async ($, on) => {
   const host = fakeHost(on)
   await startSession($, host)
-  host.model = 'claude-haiku-4-5'
   await $.classic.PostModelSwitch({
     cache_ttl: '1h',
     context_tokens: 0,

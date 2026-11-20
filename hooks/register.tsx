@@ -246,9 +246,11 @@ export const register: Register = (on, userConfig) => {
     return result
   })
 
+  // The engine's own model read can still answer the earlier model while this hook runs, so the event's id is the one
+  // the band takes.
   on('classic.PostModelSwitch', async ($, e, next) => {
     const result = await next(e)
-    await readModel($).catch(() => undefined)
+    await updateSession($, facts => ({ ...facts, model: e.to_model })).catch(() => undefined)
 
     return result
   })
