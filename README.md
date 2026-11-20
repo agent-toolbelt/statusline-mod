@@ -14,7 +14,7 @@ of each running subagent in the agent list.
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/band-dark.svg">
-    <img src="assets/band-light.svg" alt="The rule and the three lines of the status line with sample data">
+    <img src="assets/band-light.svg" alt="The three lines of the status line with sample data">
   </picture>
 </div>
 
@@ -31,7 +31,8 @@ of each running subagent in the agent list.
 - A clickable branch chip that opens the repository's web page (on by default, in Ghostty, iTerm2 and the VS Code
   terminal)
 - Lines that fit the width that Claude Code gives the band and drop their least important chips first
-- A rule above the lines, in the color that the session's theme gives the border of the prompt
+- A rule above the lines (left out of the picture above), in the color that the session's theme gives the border of
+  the prompt
 - Agent rows (on by default): one row per running subagent in the agent list, with its name, latest activity, context
   usage, elapsed time, model and effort level
 - Optional usage limits line (off by default): the account email, the plan, the 5 hour and 7 day windows with reset
