@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96.8" height="46" viewBox="0 0 96.8 46" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="14" role="img">
+<title>The color amber</title>
+<defs><filter id="shadow" x="-10%" y="-30%" width="120%" height="180%"><feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#000000" flood-opacity="0.25"/></filter></defs><rect x="7" y="7" width="82.8" height="32" rx="8" fill="#1a1b26" filter="url(#shadow)"/>
+<text x="19" y="27.5" textLength="58.8" lengthAdjust="spacing" xml:space="preserve"><tspan fill="#e0af68">#e0af68</tspan></text>
+</svg>

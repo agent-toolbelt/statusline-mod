@@ -121,9 +121,9 @@ const FONT_SIZE = 14
 const CELL = 8.4
 const LINE_HEIGHT = 22
 const BASELINE = 15.5
-const PAD_X = 20
-const PAD_Y = 13
-const MARGIN = 10
+const PICTURE_FRAME = { margin: 10, padX: 20, padY: 13 }
+// A swatch stands in a cell of a table, where the frame of a picture would make each row too tall.
+const SWATCH_FRAME = { margin: 7, padX: 12, padY: 5 }
 const BACKGROUND = '#1a1b26'
 const FOREGROUND = '#c0caf5'
 
@@ -202,14 +202,8 @@ function agentLines() {
   return [sgrRuns(agentBody(chips, true))]
 }
 
-function paletteLines() {
-  const entries = Object.entries(HEX).map(([name, hex]) => ({ fill: hex, isBold: false, text: `${name} ${hex}` }))
-  const column = Math.max(...entries.map(entry => cellWidth(entry.text))) + 3
-  const half = Math.ceil(entries.length / 2)
-
-  return [entries.slice(0, half), entries.slice(half)].map(row => row.map((entry, at) => (
-    at === row.length - 1 ? entry : { ...entry, text: entry.text.padEnd(column) }
-  )))
+function swatchLines(hex) {
+  return [[{ fill: hex, isBold: false, text: hex }]]
 }
 
 function lineCells(runs) {
@@ -248,8 +242,8 @@ function drawLine(runs, left, baseline) {
 
 // White is one of the mod's colors, so a light card would hide an agent's name. Both variants keep the dark card. A
 // line sets it off from a dark page, and a shadow from a light one.
-function frame(variant, width, height) {
-  const box = `x="${MARGIN}" y="${MARGIN}" width="${px(width)}" height="${px(height)}" rx="8" fill="${BACKGROUND}"`
+function frame(variant, width, height, margin) {
+  const box = `x="${margin}" y="${margin}" width="${px(width)}" height="${px(height)}" rx="8" fill="${BACKGROUND}"`
   if (variant === 'dark') {
     return `<rect ${box} stroke="#3b4261"/>`
   }
@@ -259,18 +253,18 @@ function frame(variant, width, height) {
     `<rect ${box} filter="url(#shadow)"/>`
 }
 
-function picture(title, lines, variant) {
-  const width = Math.max(...lines.map(lineCells)) * CELL + 2 * PAD_X
-  const height = lines.length * LINE_HEIGHT + 2 * PAD_Y
-  const drawn = lines.map((runs, at) => drawLine(runs, MARGIN + PAD_X, MARGIN + PAD_Y + at * LINE_HEIGHT + BASELINE))
+function picture(title, lines, variant, { margin, padX, padY }) {
+  const width = Math.max(...lines.map(lineCells)) * CELL + 2 * padX
+  const height = lines.length * LINE_HEIGHT + 2 * padY
+  const drawn = lines.map((runs, at) => drawLine(runs, margin + padX, margin + padY + at * LINE_HEIGHT + BASELINE))
   const strokes = drawn.flatMap(line => line.strokes)
-  const [fullWidth, fullHeight] = [px(width + 2 * MARGIN), px(height + 2 * MARGIN)]
+  const [fullWidth, fullHeight] = [px(width + 2 * margin), px(height + 2 * margin)]
   const size = `width="${fullWidth}" height="${fullHeight}" viewBox="0 0 ${fullWidth} ${fullHeight}"`
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" ${size} font-family="${FONT}" font-size="${FONT_SIZE}" role="img">`,
     `<title>${escapeXml(title)}</title>`,
-    frame(variant, width, height),
+    frame(variant, width, height, margin),
     ...drawn.map(line => line.text),
     strokes.length === 0
       ? ''
@@ -280,14 +274,14 @@ function picture(title, lines, variant) {
 }
 
 const PICTURES = [
-  ['agent-row', 'The row of a running agent in the agent list', agentLines()],
-  ['band', 'The rule and the three lines of the status line above the prompt', bandLines()],
-  ['palette', 'The colors of the status line', paletteLines()],
+  ['agent-row', 'The row of a running agent in the agent list', agentLines(), PICTURE_FRAME],
+  ['band', 'The rule and the three lines of the status line above the prompt', bandLines(), PICTURE_FRAME],
+  ...Object.entries(HEX).map(([name, hex]) => [`swatch-${name}`, `The color ${name}`, swatchLines(hex), SWATCH_FRAME]),
 ]
 
 mkdirSync(ASSETS, { recursive: true })
-for (const [name, title, lines] of PICTURES) {
+for (const [name, title, lines, box] of PICTURES) {
   for (const variant of ['dark', 'light']) {
-    writeFileSync(join(ASSETS, `${name}-${variant}.svg`), picture(title, lines, variant))
+    writeFileSync(join(ASSETS, `${name}-${variant}.svg`), picture(title, lines, variant, box))
   }
 }

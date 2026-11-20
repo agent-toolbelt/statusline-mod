@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="622.8" height="90" viewBox="0 0 622.8 90" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="14" role="img">
-<title>The colors of the status line</title>
-<defs><filter id="shadow" x="-10%" y="-30%" width="120%" height="180%"><feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#000000" flood-opacity="0.25"/></filter></defs><rect x="10" y="10" width="602.8" height="70" rx="8" fill="#1a1b26" filter="url(#shadow)"/>
-<text x="30" y="38.5" textLength="554.4" lengthAdjust="spacing" xml:space="preserve"><tspan fill="#e0af68">amber #e0af68     </tspan><tspan fill="#7aa2f7">blue #7aa2f7      </tspan><tspan fill="#565f89">comment #565f89   </tspan><tspan fill="#7dcfff">cyan #7dcfff</tspan></text>
-<text x="30" y="60.5" textLength="562.8" lengthAdjust="spacing" xml:space="preserve"><tspan fill="#9ece6a">green #9ece6a     </tspan><tspan fill="#bb9af7">magenta #bb9af7   </tspan><tspan fill="#f7768e">red #f7768e       </tspan><tspan fill="#ffffff">white #ffffff</tspan></text>
-</svg>
