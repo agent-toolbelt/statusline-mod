@@ -227,12 +227,14 @@ export const register: Register = (on, userConfig) => {
     return result
   })
 
-  // The cache lifetime runs from the request, so the age counts from the clock read before it.
+  // The cache lifetime runs from the request, so the age counts from the clock read before it. The engine measures
+  // the context only at the end of a turn, so each step reads it, and the context chip follows a long turn.
   on('turn.step', async function* ($, e, next) {
     const startedAt = await $.clock.now().catch(() => null)
     const result = yield* next(e)
     if (e.agentId === undefined && result.usage !== null) {
       await storeStep($, e, result.usage, startedAt).catch(() => undefined)
+      await readUsage($).catch(() => undefined)
     }
     return result
   })

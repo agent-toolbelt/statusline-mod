@@ -1,3 +1,4 @@
+import type { SessionUsage } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
@@ -42,13 +43,24 @@ const TOKENS = {
 test('the band draws the facts of a step', async ($, on) => {
   const host = fakeHost(on, { model: 'claude-sonnet-5-5' })
   await startSession($, host)
-  await $.session.measure({ changed: ['context'], context: TOKENS.context, rateLimits: [] })
   await runStep($, host, { usage: CACHED })
+  await $.session.measure({ changed: ['context'], context: TOKENS.context, rateLimits: [] })
 
   const chips = await bandChips($)
   expect(chips).toContain('⌸ 412K/1M (41%)')
   expect(chips).toContain('cache:80%')
   expect(chips).toContain('Fable 5.2')
+})
+
+test('a step shows the context of its request before the turn ends', async ($, on) => {
+  const host = fakeHost(on, { usage: null })
+  let usage: SessionUsage = { context: { window: 1000000 }, rateLimits: [], startedAt: TOKENS.startedAt }
+  on('session.usage', () => ({ value: usage }))
+  await startSession($, host)
+  usage = TOKENS
+  await runStep($, host, { usage: CACHED })
+
+  expect(await bandChips($)).toContain('⌸ 412K/1M (41%)')
 })
 
 test('an agent\'s step leaves the session line alone', async ($, on) => {
