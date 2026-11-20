@@ -215,7 +215,8 @@ the store, so that the figures of the new login do not wait there for the next s
 keeps its backoff, the status of a failed request and the time of its next try. The session does this only while it
 still holds the key of the earlier login, and in the usual case that round is the last one in which it holds the key.
 The figures thus stay where the store refuses the read or the write, where the session ends or the mod reloads before
-that round, and where a round with no subscription credential came first.
+that round, and where a round with no subscription credential came first. A second session of the earlier login that
+read those figures from the record before that round keeps them on its line until a good answer is in the record again.
 
 While the mod cannot read the file at all, as with a file above 32 MiB, a file whose text is no JSON object or a missing
 file, it cannot see a change of the login there. A switch between two subscription logins then shows only in the answer
@@ -286,10 +287,10 @@ that route's last failed request. A session writes new figures to the record onl
 request of the same round. Figures that it fetched earlier, while it shared no record, never reach the record. In two
 rounds a session takes the figures out of a record that it shared: the round in which its config file names different
 ids or none, or can no longer be read, and the round in which a good profile answer gives a different key or no key. A
-request that fails writes the figures that the record holds at that moment, so it puts back none that left the record
-while the request was under way. The answer stays in the session state alone while the config file does not name the two
-ids of the profile answer, while the mod cannot read the file, and while the mod has no key for the store: the profile
-names no organization, or the profile route has named no account yet.
+request that fails reads the record again right before its write and writes the figures that it found there, so it puts
+back none that left the record before that read. The answer stays in the session state alone while the config file does
+not name the two ids of the profile answer, while the mod cannot read the file, and while the mod has no key for the
+store: the profile names no organization, or the profile route has named no account yet.
 
 ### When no request leaves
 
