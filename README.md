@@ -33,8 +33,8 @@ of each running subagent in the agent list.
 - Lines that fit the width that Claude Code gives the band and drop their least important chips first
 - A rule above the lines (left out of the picture above), in the color that the session's theme gives the border of
   the prompt
-- Agent rows (on by default): one row per running subagent in the agent list, with its name, latest activity, context
-  usage, elapsed time, model and effort level
+- Agent rows (on by default): one row per running subagent in the agent list, with its name, type, latest activity,
+  context usage, elapsed time, model and effort level
 - Optional usage limits line (off by default): the account email, the plan, the 5 hour and 7 day windows with reset
   countdowns, the weekly window of the Fable models and the extra-usage spend meter
 - No build step: Claude Code loads the mod's TypeScript files as they are
@@ -72,11 +72,12 @@ The mod also draws the row of each running subagent in the agent list:
   <img src="assets/agent-row-light.svg" alt="The row of a running agent with sample data">
 </picture>
 
-A row fits the width that Claude Code gives it. The mod first cuts the activity text short and then takes it out, before
-it drops `effort`, `model`, `context_tokens` and `elapsed`. A place chip after the name shows where an agent works when
-that differs from the session: the repository and the branch for an agent on a different branch or in a different
-repository, and the folder name outside a git repository. The row of a teammate stays Claude Code's own, and the option
-`agent_rows` switches the mod's rows off.
+A row starts with the agent's name, or with the description of its task for an agent with no name, and the agent's type
+follows. The mod fits a row to the width that Claude Code gives it: it first takes out the type, then cuts the activity
+text short and takes it out, before it drops `effort`, `model`, `context_tokens` and `elapsed`. A place chip after the
+type shows where an agent works when that differs from the session: the repository and the branch for an agent on a
+different branch or in a different repository, and the folder name outside a git repository. The row of a teammate stays
+Claude Code's own, and the option `agent_rows` switches the mod's rows off.
 
 ## Usage limits line
 
@@ -137,8 +138,8 @@ The options are the plugin's settings in Claude Code. Change them in `/config` o
 `branch`, `git_files`, `git_stash`, `git_sync`, `git_state`, `git_worktree`, `usage_account`, `usage_plan`,
 `usage_session`, `usage_week`, `usage_fable`, `usage_spend`, `usage_error`.
 
-`hidden_agent_chips` does the same for the agent rows: `name`, `branch`, `cwd`, `activity`, `context_tokens`, `elapsed`,
-`model`, `effort`.
+`hidden_agent_chips` does the same for the agent rows: `name`, `type`, `branch`, `cwd`, `activity`, `context_tokens`,
+`elapsed`, `model`, `effort`.
 
 Both lists name the chips from left to right. The mod ignores a name that is no chip, and the spaces around a name. It
 removes a hidden chip before it fits the line to its width. The [reference](docs/reference.md#chips) has an example of
@@ -229,8 +230,8 @@ keep their magenta.
 
 ### Agent rows
 
-The `name` is white, and `activity` and `elapsed` are comment. `branch`, `cwd`, `context_tokens`, `model` and `effort`
-follow the rules above. In a row, `context_tokens` has no glyph and `model` shows the model's id.
+The `name` is white, and `type`, `activity` and `elapsed` are comment. `branch`, `cwd`, `context_tokens`, `model` and
+`effort` follow the rules above. In a row, `context_tokens` has no glyph and `model` shows the model's id.
 
 ### Default branch detection
 

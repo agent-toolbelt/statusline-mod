@@ -26,9 +26,10 @@ function row(known: Partial<AgentRow>): AgentRow {
   }
 }
 
-// 98 cells wide, with an activity of 40.
+// 113 cells wide, with a type of 7 and an activity of 40.
 const FULL = row({
   contextWindowSize: 200000,
+  description: 'Find callers',
   effort: 'high',
   label: 'Reading the source tree and its callers.',
   model: 'claude-sonnet-5',
@@ -75,7 +76,7 @@ function place(known: Partial<AgentPlace>): AgentPlace {
   return { branch: 'feat/x', commonDir: '/w/app/.git', isOnDefaultBranch: false, repoName: 'app-tree', ...known }
 }
 
-// A row with no fact beside its type holds the name and the location alone.
+// A row with no fact beside its type holds the type and the location alone.
 function locationChips(cwd: string, agentPlace: AgentPlace | null | undefined): (string | undefined)[] {
   const agent = row({ cwd, type: 'Explore' })
   const chips = agentChips(agent, resolveLocation(agent, agentPlace, SESSION), NOW)
@@ -83,35 +84,44 @@ function locationChips(cwd: string, agentPlace: AgentPlace | null | undefined): 
   return chips.slice(1).map(chip => textOf([chip], chip.name))
 }
 
-test('the name falls back to the type, then to the description', () => {
-  const described = { description: 'Find callers' }
-  expect(textOf(agentChips(row({ ...described, name: 'reviewer', type: 'Explore' }), null, NOW), 'name'))
-    .toBe('reviewer')
-  expect(textOf(agentChips(row({ ...described, type: 'Explore' }), null, NOW), 'name')).toBe('Explore')
-  expect(textOf(agentChips(row({ ...described, type: '' }), null, NOW), 'name')).toBe('Find callers')
+test('the description names a row with no name, and the type has a chip of its own', () => {
+  const described = { description: 'Find callers', type: 'Explore' }
+  expect(textOf(agentChips(row({ ...described, name: 'reviewer' }), null, NOW), 'name')).toBe('reviewer')
+
+  const unnamed = agentChips(row(described), null, NOW)
+  expect(textOf(unnamed, 'name')).toBe('Find callers')
+  expect(textOf(unnamed, 'type')).toBe('Explore')
 })
 
 test('an activity that repeats the name is absent', () => {
-  expect(names(agentChips(row({ label: 'Explore', type: 'Explore' }), null, NOW))).toEqual(['name'])
-  expect(textOf(agentChips(row({ label: 'List repo files', type: 'Explore' }), null, NOW), 'activity'))
-    .toBe('List repo files')
+  const described = { description: 'List repo files' }
+  expect(names(agentChips(row({ ...described, label: 'List repo files' }), null, NOW))).toEqual(['name'])
+  expect(textOf(agentChips(row({ ...described, label: 'Reading main.ts' }), null, NOW), 'activity'))
+    .toBe('Reading main.ts')
 })
 
-test('the activity shrinks before a chip drops, and leaves below six cells', () => {
+test('the type leaves before the activity loses a cell', () => {
   const chips = agentChips(FULL, null, NOW)
-  expect(agentBody(fitAgentRow(chips, 98), false))
-    .toBe('Explore │ Reading the source tree and its callers. │ 82K/200K (41%) │ 23s │ claude-sonnet-5 │ high')
+  expect(agentBody(fitAgentRow(chips, 113), false)).toBe(
+    'Find callers │ Explore │ Reading the source tree and its callers. │ 82K/200K (41%) │ 23s │ claude-sonnet-5 │ high',
+  )
+  expect(agentBody(fitAgentRow(chips, 112), false))
+    .toBe('Find callers │ Reading the source tree and its callers. │ 82K/200K (41%) │ 23s │ claude-sonnet-5 │ high')
+})
 
-  const shrunk = fitAgentRow(chips, 88)
+test('the activity shrinks before a metric drops, and leaves below six cells', () => {
+  const chips = agentChips(FULL, null, NOW)
+  // 103 cells without the type.
+  const shrunk = fitAgentRow(chips, 93)
   expect(names(shrunk)).toEqual(['name', 'activity', 'context_tokens', 'elapsed', 'model', 'effort'])
   expect(textOf(shrunk, 'activity')).toBe('Reading the source tree and i…')
-  expect(textOf(fitAgentRow(chips, 65), 'activity')).toBe('Readin…')
-  expect(names(fitAgentRow(chips, 64))).toEqual(['name', 'context_tokens', 'elapsed', 'model', 'effort'])
+  expect(textOf(fitAgentRow(chips, 70), 'activity')).toBe('Readin…')
+  expect(names(fitAgentRow(chips, 69))).toEqual(['name', 'context_tokens', 'elapsed', 'model', 'effort'])
 })
 
 test('a row with no activity drops its metrics in order', () => {
-  // 55 cells without the activity.
-  expect(names(fitAgentRow(agentChips({ ...FULL, label: '' }, null, NOW), 54)))
+  // 60 cells without the type and the activity.
+  expect(names(fitAgentRow(agentChips({ ...FULL, label: '' }, null, NOW), 59)))
     .toEqual(['name', 'context_tokens', 'elapsed', 'model'])
 })
 
@@ -182,7 +192,7 @@ test('a teammate\'s row stays the engine\'s', async ($, on) => {
 })
 
 test('a row that the fit leaves with no chip is the engine\'s row, never an empty body',
-  { options: { hidden_agent_chips: 'activity,branch,cwd,effort,elapsed,model,name' } }, async ($, on) => {
+  { options: { hidden_agent_chips: 'activity,branch,cwd,effort,elapsed,model,name,type' } }, async ($, on) => {
     const host = fakeHost(on, PLAIN)
     await startSession($, host)
     const tokens = { contextWindowSize: 200000, tokenCount: 9000 }
@@ -278,7 +288,7 @@ test('a read that finds the same agents writes no agents', async ($, on) => {
   expect(writes).toBe(1)
 })
 
-test('a nested row is fit to its level in the agent list', { options: { hidden_agent_chips: 'elapsed' } },
+test('a nested row is fit to its level in the agent list', { options: { hidden_agent_chips: 'elapsed,type' } },
   async ($, on) => {
     const host = fakeHost(on, {
       ...ELSEWHERE,
@@ -291,10 +301,11 @@ test('a nested row is fit to its level in the agent list', { options: { hidden_a
     await startSession($, host)
     await host.clock.advance(10000)
 
-    // 25 cells hold the name and the activity whole.
-    expect(await rowBody($, host, { columns: 25, id: 'a8' })).toBe('Explore │ List repo files')
-    expect(await rowBody($, host, { columns: 25, id: 'a3', parentId: 'a2' })).toBe('Explore │ List repo …')
-    expect(await rowBody($, host, { columns: 25, id: 'a9', parentId: 'a3' })).toBe('Explore │ List repo fi…')
+    // 33 cells hold the name and the activity whole.
+    const sized = { columns: 33, label: 'Reading main.ts' }
+    expect(await rowBody($, host, { ...sized, id: 'a8' })).toBe('List repo files │ Reading main.ts')
+    expect(await rowBody($, host, { ...sized, id: 'a3', parentId: 'a2' })).toBe('List repo files │ Reading ma…')
+    expect(await rowBody($, host, { ...sized, id: 'a9', parentId: 'a3' })).toBe('List repo files │ Reading main…')
   })
 
 test('an agent with no effort of its own shows the effort of its last request', async ($, on) => {

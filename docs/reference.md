@@ -122,10 +122,11 @@ From a line that is too wide the mod drops `usage_plan`, then `usage_account`, `
 
 | Chip | Example | Shows |
 | --- | --- | --- |
-| `name` | `Explore` | The agent's name, else its type, else its description |
+| `name` | `Find callers` | The agent's name, else the description of its task |
+| `type` | `Explore` | The agent's type |
 | `branch` | `⎇ app/fix/login` | The repository and the branch of the agent's directory |
 | `cwd` | `⌂ folder` | The folder of the agent's directory, outside a git repository |
-| `activity` | `List and read files` | The agent's latest progress summary |
+| `activity` | `Read files` | The agent's latest progress summary, else the description of its task |
 | `context_tokens` | `10K/1M (1%)` | The tokens in the agent's context, the size of its window and the share in use |
 | `elapsed` | `1m05s` | The time since the agent started |
 | `model` | `claude-sonnet-5-5` | The model's id |
@@ -140,14 +141,17 @@ Whether a row has a place chip, and which one, depends on the agent's directory:
 | On a different branch, or in a different repository | `branch` |
 | In no git repository | `cwd` |
 
-The mod hides `activity` when it repeats the name.
+`activity` is the description of the agent's task until the client has a progress summary of the agent. The client
+writes no summary while the variable `CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES` is set. The mod hides `activity`
+when it repeats the name, so the row of an agent with no name shows the description once.
 
 While a row is wider than the width that the client gives for it, the mod takes these steps in order:
 
-1. It cuts `activity` short and ends it with `…`, or takes it out when fewer than 6 of its cells would stay.
-2. It takes out `effort`, then `model`, `context_tokens` and `elapsed`.
-3. It cuts `branch` or `cwd` short and keeps 4 of its cells at least.
-4. It cuts `name` short and keeps 1 of its cells at least.
+1. It takes out `type`.
+2. It cuts `activity` short and ends it with `…`, or takes it out when fewer than 6 of its cells would stay.
+3. It takes out `effort`, then `model`, `context_tokens` and `elapsed`.
+4. It cuts `branch` or `cwd` short and keeps 4 of its cells at least.
+5. It cuts `name` short and keeps 1 of its cells at least.
 
 The mod draws the rows of subagents. The row of a teammate stays the client's own, and so does each row while
 `agent_rows` is off. Where the client's settings already draw a subagent's row, the mod's row takes the place of that

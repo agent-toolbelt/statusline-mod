@@ -92,9 +92,9 @@ const usage = {
 const agent = {
   contextWindowSize: 1000000,
   cwd: '/home/user/projects/app-fix-login',
-  description: 'Find the callers of the login check',
+  description: 'Find callers',
   effort: 'medium',
-  label: 'List and read files',
+  label: 'Read files',
   model: 'claude-sonnet-5-5',
   name: null,
   startTime: NOW - 65000,

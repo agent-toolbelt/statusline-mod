@@ -78,7 +78,13 @@ export function resolveLocation(
 // Each candidate is cleaned before the choice: one that is empty after the cleaning must leave the choice to the
 // next, and the activity is hidden where it equals the name in this cleaned form.
 function nameText(row: AgentRow): string | null {
-  return [row.name ?? '', row.type, row.description].map(sanitize).find(text => text !== '') ?? null
+  return [row.name ?? '', row.description].map(sanitize).find(text => text !== '') ?? null
+}
+
+function typeChip(row: AgentRow): Chip | null {
+  const type = span(row.type, 'comment')
+
+  return type.text === '' ? null : { name: 'type', spans: [type] }
 }
 
 function locationChip(location: AgentLocation): Chip | null {
@@ -91,6 +97,8 @@ function locationChip(location: AgentLocation): Chip | null {
   return branchChip(location.repo, location.branch, location.isOnDefaultBranch, false)
 }
 
+// Until the engine holds a progress summary, its label is the description, which also names an agent with no name of
+// its own.
 function activityChip(row: AgentRow, name: string | null): Chip | null {
   const label = sanitize(row.label)
 
@@ -130,6 +138,7 @@ export function agentChips(row: AgentRow, location: AgentLocation, now: number):
 
   return [
     name === null ? null : { name: 'name', spans: [span(name, 'white')] },
+    typeChip(row),
     locationChip(location),
     activityChip(row, name),
     contextChip(row),
@@ -162,12 +171,14 @@ function shrink(chips: readonly Chip[], name: string, budget: number, floor: num
   return chips.map(one => (one === chip ? cut : one))
 }
 
-// The activity is a sentence, which still reads after a cut, and each chip of the drop order is one value, which
-// reads only whole. So the row shortens the activity first and drops those chips after it. Under six cells the
-// activity is a stub, and it leaves. The name and the place say which agent a row belongs to: they stay, and they are
-// cut only once the drop order is used up.
+// Many agents of a session share one type, so the type tells a row apart least and is the first chip to leave. The
+// activity is a sentence, which still reads after a cut, and each chip of the drop order is one value, which reads
+// only whole. So the row shortens the activity next and drops those chips after it. Under six cells the activity is a
+// stub, and it leaves. The name and the place say which agent a row belongs to: they stay, and they are cut only once
+// the drop order is used up.
 export function fitAgentRow(chips: readonly Chip[], budget: number): Chip[] {
-  const fitted = fitLine(shrink(chips, 'activity', budget, ACTIVITY_FLOOR, true), budget, AGENT_DROP)
+  const afterType = fitLine(chips, budget, ['type'])
+  const fitted = fitLine(shrink(afterType, 'activity', budget, ACTIVITY_FLOOR, true), budget, AGENT_DROP)
   const placed = shrink(shrink(fitted, 'branch', budget, LOCATION_FLOOR, false), 'cwd', budget, LOCATION_FLOOR, false)
 
   return shrink(placed, 'name', budget, NAME_FLOOR, false)
