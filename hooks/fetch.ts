@@ -154,6 +154,8 @@ async function askProfile(
     },
     usage: isSecondLogin ? null : facts.usage,
   }
+  // The record belongs to the key, so a new email under the same key keeps it, and an answer with no key cannot vouch
+  // for it.
   await replaceMemory($, parsed.key !== held.key ? held : null, learned, next, isSecondLogin)
 
   return { facts: next, held: learned }

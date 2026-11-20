@@ -365,12 +365,14 @@ test('a login change in the config file empties the record of the earlier login'
   const host = fakeHost(on, STOCK)
   await startSession($, host)
   expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: { session: { percent: 23 } } })
+  // A second session's failed request left its backoff and its status beside the figures.
+  host.store.set(storeKey('a/o-a'), { ...stored(23, 1794996200000), backoffMs: 120000, failure: 500 })
 
   rewrite(host, CONFIG, '{"oauthAccount":{"accountUuid":"b","organizationUuid":"o-b"}}')
   host.answers[PROFILE] = ACCOUNT_B
   await host.clock.advance(10000)
   expect(host.store.get(storeKey('a/o-a'))).toEqual({
-    backoffMs: null, body: null, failure: null, fetchedAt: null, nextAt: 1794996260000,
+    backoffMs: 120000, body: null, failure: 500, fetchedAt: null, nextAt: 1794996260000,
   })
 })
 
@@ -519,6 +521,19 @@ test('a profile answer of a second login empties the record of the earlier login
   expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: { session: { percent: 23 } } })
 
   host.answers[PROFILE] = ACCOUNT_B
+  await host.clock.advance(10000)
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: null, fetchedAt: null })
+})
+
+test('a profile answer with no key empties the record of the earlier login', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  await startSession($, host)
+  // The profile is asked again one hour after the first round.
+  await host.clock.advance(3590000)
+  expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: { session: { percent: 23 } } })
+
+  // The answer names no organization, so it gives no key.
+  host.answers[PROFILE] = NO_ORGANIZATION
   await host.clock.advance(10000)
   expect(host.store.get(storeKey('a/o-a'))).toMatchObject({ body: null, fetchedAt: null })
 })
