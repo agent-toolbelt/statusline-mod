@@ -132,21 +132,20 @@ test('the folder leaves before a metric drops', () => {
   expect(names(fitAgentRow(chips, 70))).toEqual(['name', 'context_tokens', 'elapsed', 'model', 'effort'])
 })
 
-test('the branch never drops and shrinks before the name', () => {
+test('the branch leaves before a metric drops', () => {
+  // 77 cells without the type and the activity.
   const chips = agentChips(
-    row({ name: 'Explore' }), { branch: 'fix-1', isOnDefaultBranch: false, kind: 'branch', repo: 'myrepo' }, 0,
+    { ...FULL, label: '' }, { branch: 'fix-1', isOnDefaultBranch: false, kind: 'branch', repo: 'myrepo' }, NOW,
   )
 
-  expect(agentBody(fitAgentRow(chips, 20), false)).toBe('Explore │ ⎇ myrepo/…')
-  expect(agentBody(fitAgentRow(chips, 200), false)).toBe('Explore │ ⎇ myrepo/fix-1')
+  expect(names(fitAgentRow(chips, 76))).toEqual(['name', 'context_tokens', 'elapsed', 'model', 'effort'])
 })
 
 test('a chip that its floor holds whole gets no ellipsis', () => {
-  const chips = agentChips(
-    row({ name: 'a' }), { branch: 'fix-1', isOnDefaultBranch: false, kind: 'branch', repo: 'myrepo' }, 0,
-  )
+  // The name is the one chip that the fit never drops, so only a width below its one cell cuts it.
+  const chips = agentChips(row({ name: 'a' }), null, 0)
 
-  expect(agentBody(fitAgentRow(chips, 5), false)).toBe('a │ ⎇ my…')
+  expect(agentBody(fitAgentRow(chips, 0), false)).toBe('a')
 })
 
 test('an agent in the session\'s place shows no location', () => {

@@ -149,9 +149,8 @@ While a row is wider than the width that the client gives for it, the mod takes 
 
 1. It takes out `type`.
 2. It cuts `activity` short and ends it with `…`, or takes it out when fewer than 6 of its cells would stay.
-3. It takes out `cwd`, then `effort`, `model`, `context_tokens` and `elapsed`.
-4. It cuts `branch` short and keeps 4 of its cells at least.
-5. It cuts `name` short and keeps 1 of its cells at least.
+3. It takes out `branch` or `cwd`, then `effort`, `model`, `context_tokens` and `elapsed`.
+4. It cuts `name` short and keeps 1 of its cells at least.
 
 The mod draws the rows of subagents. The row of a teammate stays the client's own, and so does each row while
 `agent_rows` is off. Where the client's settings already draw a subagent's row, the mod's row takes the place of that
