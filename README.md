@@ -73,11 +73,11 @@ The mod also draws the row of each running subagent in the agent list:
 </picture>
 
 A row starts with the agent's name, or with the description of its task for an agent with no name, and the agent's type
-follows. The mod fits a row to the width that Claude Code gives it: it first takes out the type, then cuts the activity
-text short and takes it out, before it drops `effort`, `model`, `context_tokens` and `elapsed`. A place chip after the
-type shows where an agent works when that differs from the session: the repository and the branch for an agent on a
-different branch or in a different repository, and the folder name outside a git repository. The row of a teammate stays
-Claude Code's own, and the option `agent_rows` switches the mod's rows off.
+follows. A place chip after the type shows where an agent works when that differs from the session: the repository and
+the branch for an agent on a different branch or in a different repository, and the folder name outside a git
+repository. The mod fits a row to the width that Claude Code gives it: it first takes out the type, then cuts the
+activity text short and takes it out, before it drops the folder name, `effort`, `model`, `context_tokens` and
+`elapsed`. The row of a teammate stays Claude Code's own, and the option `agent_rows` switches the mod's rows off.
 
 ## Usage limits line
 

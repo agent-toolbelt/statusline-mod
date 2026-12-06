@@ -16,7 +16,7 @@ type AgentLocation =
   | { kind: 'cwd'; text: string }
   | null
 
-const AGENT_DROP: readonly string[] = ['effort', 'model', 'context_tokens', 'elapsed']
+const AGENT_DROP: readonly string[] = ['cwd', 'effort', 'model', 'context_tokens', 'elapsed']
 
 const FALLBACK_COLUMNS = 80
 const CONNECTOR_CELLS = 2
@@ -174,14 +174,14 @@ function shrink(chips: readonly Chip[], name: string, budget: number, floor: num
 // Many agents of a session share one type, so the type tells a row apart least and is the first chip to leave. The
 // activity is a sentence, which still reads after a cut, and each chip of the drop order is one value, which reads
 // only whole. So the row shortens the activity next and drops those chips after it. Under six cells the activity is a
-// stub, and it leaves. The name and the place say which agent a row belongs to: they stay, and they are cut only once
-// the drop order is used up.
+// stub, and it leaves. A folder outside a git repository tells less about an agent than its figures, so it heads the
+// drop order. The name and the branch say which agent a row belongs to: they stay, and they are cut only once the drop
+// order is used up.
 export function fitAgentRow(chips: readonly Chip[], budget: number): Chip[] {
   const afterType = fitLine(chips, budget, ['type'])
   const fitted = fitLine(shrink(afterType, 'activity', budget, ACTIVITY_FLOOR, true), budget, AGENT_DROP)
-  const placed = shrink(shrink(fitted, 'branch', budget, LOCATION_FLOOR, false), 'cwd', budget, LOCATION_FLOOR, false)
 
-  return shrink(placed, 'name', budget, NAME_FLOOR, false)
+  return shrink(shrink(fitted, 'branch', budget, LOCATION_FLOOR, false), 'name', budget, NAME_FLOOR, false)
 }
 
 export function agentBody(chips: readonly Chip[], hasColor: boolean): string {

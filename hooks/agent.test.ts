@@ -125,7 +125,14 @@ test('a row with no activity drops its metrics in order', () => {
     .toEqual(['name', 'context_tokens', 'elapsed', 'model'])
 })
 
-test('the location never drops and shrinks before the name', () => {
+test('the folder leaves before a metric drops', () => {
+  // 71 cells without the type and the activity.
+  const chips = agentChips({ ...FULL, label: '' }, { kind: 'cwd', text: 'folder' }, NOW)
+
+  expect(names(fitAgentRow(chips, 70))).toEqual(['name', 'context_tokens', 'elapsed', 'model', 'effort'])
+})
+
+test('the branch never drops and shrinks before the name', () => {
   const chips = agentChips(
     row({ name: 'Explore' }), { branch: 'fix-1', isOnDefaultBranch: false, kind: 'branch', repo: 'myrepo' }, 0,
   )
@@ -135,9 +142,11 @@ test('the location never drops and shrinks before the name', () => {
 })
 
 test('a chip that its floor holds whole gets no ellipsis', () => {
-  const chips = agentChips(row({ name: 'Explore' }), { kind: 'cwd', text: 'a' }, 0)
+  const chips = agentChips(
+    row({ name: 'a' }), { branch: 'fix-1', isOnDefaultBranch: false, kind: 'branch', repo: 'myrepo' }, 0,
+  )
 
-  expect(agentBody(fitAgentRow(chips, 10), false)).toBe('Exp… │ ⌂ a')
+  expect(agentBody(fitAgentRow(chips, 5), false)).toBe('a │ ⎇ my…')
 })
 
 test('an agent in the session\'s place shows no location', () => {
