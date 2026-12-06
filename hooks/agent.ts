@@ -16,7 +16,7 @@ type AgentLocation =
   | { kind: 'cwd'; text: string }
   | null
 
-const AGENT_DROP: readonly string[] = ['branch', 'cwd', 'effort', 'model', 'context_tokens', 'elapsed']
+const AGENT_DROP: readonly string[] = ['branch', 'cwd', 'elapsed', 'effort', 'model', 'context_tokens']
 
 const FALLBACK_COLUMNS = 80
 const CONNECTOR_CELLS = 2

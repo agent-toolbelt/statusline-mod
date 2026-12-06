@@ -122,7 +122,7 @@ test('the activity shrinks before a metric drops, and leaves below six cells', (
 test('a row with no activity drops its metrics in order', () => {
   // 60 cells without the type and the activity.
   expect(names(fitAgentRow(agentChips({ ...FULL, label: '' }, null, NOW), 59)))
-    .toEqual(['name', 'context_tokens', 'elapsed', 'model'])
+    .toEqual(['name', 'context_tokens', 'model', 'effort'])
 })
 
 test('the folder leaves before a metric drops', () => {
