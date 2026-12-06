@@ -148,8 +148,7 @@ export function agentChips(row: AgentRow, location: AgentLocation, now: number):
 }
 
 // The cut gives up one cell more than the row is over, for its ellipsis. It is made on the chip's text as a whole,
-// where the bounds of the parts are lost, so what is left takes the first part's color. A chip that its floor holds
-// whole keeps its text, since an ellipsis there would mark a cut that took nothing.
+// where the bounds of the parts are lost, so what is left takes the first part's color.
 function shrink(chips: readonly Chip[], name: string, budget: number, floor: number, isDroppable: boolean): Chip[] {
   const over = lineWidth(chips) - budget
   const chip = chips.find(one => one.name === name)
@@ -160,11 +159,7 @@ function shrink(chips: readonly Chip[], name: string, budget: number, floor: num
   if (keep < floor && isDroppable) {
     return chips.filter(one => one !== chip)
   }
-  const text = chip.spans.map(part => part.text).join('')
-  const kept = takeCells(text, Math.max(keep, floor))
-  if (kept === text) {
-    return [...chips]
-  }
+  const kept = takeCells(chip.spans.map(part => part.text).join(''), Math.max(keep, floor))
   const cut = { name, spans: [span(`${kept}…`, chip.spans[0]?.color ?? undefined)] }
 
   return chips.map(one => (one === chip ? cut : one))

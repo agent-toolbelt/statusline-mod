@@ -141,13 +141,6 @@ test('the branch leaves before a metric drops', () => {
   expect(names(fitAgentRow(chips, 76))).toEqual(['name', 'context_tokens', 'elapsed', 'model', 'effort'])
 })
 
-test('a chip that its floor holds whole gets no ellipsis', () => {
-  // The name is the one chip that the fit never drops, so only a width below its one cell cuts it.
-  const chips = agentChips(row({ name: 'a' }), null, 0)
-
-  expect(agentBody(fitAgentRow(chips, 0), false)).toBe('a')
-})
-
 test('an agent in the session\'s place shows no location', () => {
   expect(locationChips('/w/app', place({ branch: 'feat/y' }))).toEqual([])
   expect(locationChips('/w/app-tree', place({}))).toEqual([])
