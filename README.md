@@ -31,8 +31,6 @@ of each running subagent in the agent list.
 - A clickable branch chip that opens the repository's web page (on by default, in Ghostty, iTerm2 and the VS Code
   terminal)
 - Lines that fit the width that Claude Code gives the band and drop their least important chips first
-- A rule above the lines (left out of the picture above), in the color that the session's theme gives the border of
-  the prompt
 - Agent rows (on by default): one row per running subagent in the agent list, with its name, type, latest activity,
   context usage, elapsed time, model and effort level
 - Optional usage limits line (off by default): the account email, the plan, the 5 hour and 7 day windows with reset
@@ -251,10 +249,6 @@ The band hands each color to Claude Code as a hex value. Claude Code sends 24-bi
 nearest of 256 colors to any other, and it sends no color while `NO_COLOR` is set. The agent rows carry 24-bit codes
 that the mod writes itself. A `NO_COLOR` that is set and not empty removes them, unless `FORCE_COLOR` is set and not
 empty.
-
-The rule above the lines takes no color from the palette. It names the theme key `promptBorder`, and Claude Code draws
-it in the color that the session's theme holds for that key, so the rule follows the theme as the two rules of the
-prompt do.
 
 ## Reference
 

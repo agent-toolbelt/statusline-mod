@@ -9,9 +9,7 @@ agent list. Both are made of chips. A chip is a short colored text for one fact,
 the last request that the prompt cache served. The mod leaves out a chip whose fact it does not have, and a line that
 has no chip.
 
-A rule above the lines sets the status line apart from the conversation. The rule spans the width of the band, and it
-has the color that the client's theme gives the border of the prompt, so it follows the theme as the two rules of the
-prompt do. Where other mods draw rows in the same band, the mod puts its own rows below theirs, next to the prompt.
+Where other mods draw rows in the same band, the mod puts its own rows below theirs, next to the prompt.
 
 ## Chips
 
@@ -337,13 +335,8 @@ in steps of 5 seconds. The mod reads the repository and the branch of an agent's
 light terminal background. The mod writes the colors of a row as 24-bit codes, on a terminal with no truecolor support
 as well.
 
-**Band.** The client gives the band a width that leaves five cells at the right end for its collapse control (`[-]`).
-The rule is five cells longer than that width, so it reaches the right edge of the band. While the status line is the
-first row of the band, the client draws the control on top of the rule. A client that keeps another number of cells
-there would get a rule that is too short or too long. In shell mode the two rules of the prompt change their color, and
-the rule of the band keeps the color of the prompt's border. Another mod can arrange the rows of the band as well. The
-client's order of the mods then decides which arrangement stands, so the status line can end up above the row of such a
-mod.
+**Band.** Another mod can arrange the rows of the band as well. The client's order of the mods then decides which
+arrangement stands, so the status line can end up above the row of such a mod.
 
 **Cache age.** After a resume, `cache_age` counts from the time that the transcript gives for the last answer. That time
 is later than the start of the request, so the age reads too low, by the length of that answer at most. A resume after a

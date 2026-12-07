@@ -180,8 +180,6 @@ function bandLines() {
   )
   const hidden = new Set()
 
-  // The rule above the lines spans the terminal's width, which is wider than each line and than the column of a README.
-  // The picture leaves it out, so a page shows the text at its own size.
   return [
     composeLine(sessionChips(session, NOW), hidden, BAND_COLUMNS, SESSION_DROP),
     composeLine(placeChips(place, '/home/user', false), hidden, BAND_COLUMNS, PLACE_DROP),
