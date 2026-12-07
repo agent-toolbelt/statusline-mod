@@ -403,14 +403,6 @@ export async function mountBand<P extends 'desktop' | 'terminal'>(
   return $.ui.mount({ component: 'AbovePrompt', plugin: 'statusline-mod', props: { ...BAND_PROPS, ...props }, surface })
 }
 
-export async function mountBandList(
-  $: Engine, rows: RenderPropsOf['AbovePromptList']['rows'],
-): Promise<Mounted<'terminal', 'AbovePromptList'>> {
-  return $.ui.mount({
-    component: 'AbovePromptList', plugin: 'statusline-mod', props: { ...BAND_PROPS, rows }, surface: 'terminal',
-  })
-}
-
 // The band as the terminal draws it, after a check that the desktop shows the same texts in the same colors and
 // weights. The other props differ by surface: the desktop drops `wrap` and adds `bold` beside a weight.
 export async function drawBand($: Engine, props: Partial<RenderPropsOf['AbovePrompt']> = {}): Promise<FoundElement[]> {

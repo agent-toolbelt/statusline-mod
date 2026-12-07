@@ -255,7 +255,7 @@ empty.
 [`docs/reference.md`](docs/reference.md) holds the details that this page leaves out:
 
 - An example of each chip, what it shows, and the order in which a line that is too wide drops its chips
-- The limits of the mod, among them those of the agent rows, the band, the git reads and the links
+- The limits of the mod, among them those of the agent rows, the git reads and the links
 - What the mod reads, sends and stores, with the default options and with the usage line on
 
 ## Uninstall

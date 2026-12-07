@@ -9,8 +9,6 @@ agent list. Both are made of chips. A chip is a short colored text for one fact,
 the last request that the prompt cache served. The mod leaves out a chip whose fact it does not have, and a line that
 has no chip.
 
-Where other mods draw rows in the same band, the mod puts its own rows below theirs, next to the prompt.
-
 ## Chips
 
 A `│` in the comment color, with a space on each side, separates the chips of a line. Each table lists its chips from
@@ -334,9 +332,6 @@ in steps of 5 seconds. The mod reads the repository and the branch of an agent's
 `cwd` chip inside a git repository too. White is the color of an agent's name, so the name cannot be read against a
 light terminal background. The mod writes the colors of a row as 24-bit codes, on a terminal with no truecolor support
 as well.
-
-**Band.** Another mod can arrange the rows of the band as well. The client's order of the mods then decides which
-arrangement stands, so the status line can end up above the row of such a mod.
 
 **Cache age.** After a resume, `cache_age` counts from the time that the transcript gives for the last answer. That time
 is later than the start of the request, so the age reads too low, by the length of that answer at most. A resume after a
