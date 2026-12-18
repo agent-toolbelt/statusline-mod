@@ -255,6 +255,8 @@ empty.
 - The limits of the mod, among them those of the agent rows, the git reads and the links
 - What the mod reads, sends and stores, with the default options and with the usage line on
 
+[`CHANGELOG.md`](CHANGELOG.md) lists the changes of each release, and the changes that no release holds yet.
+
 ## Uninstall
 
 ```sh
