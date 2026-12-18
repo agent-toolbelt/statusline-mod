@@ -5,6 +5,7 @@ import type { AgentRow } from './agent.ts'
 import { agentBody, agentChips, agentLevels, fitAgentRow, resolveLocation, rowBudget } from './agent.ts'
 import { DEFAULT_LAYOUT, LAYOUT_KEY } from './layout.ts'
 import type { Chip } from './palette.ts'
+import { span } from './palette.ts'
 import type { HostOptions } from './testing.ts'
 import { agentInfo, fakeHost, locationReads, rowBody, startSession } from './testing.ts'
 
@@ -41,6 +42,7 @@ const FULL = row({
 })
 
 const SUBAGENT = DEFAULT_LAYOUT.rows.subagent
+const GLYPHS = DEFAULT_LAYOUT.rows.glyphs
 
 function subagent(known: Partial<LineLayout>): LineLayout {
   return { ...SUBAGENT, ...known }
@@ -88,10 +90,12 @@ function place(known: Partial<AgentPlace>): AgentPlace {
   return { branch: 'feat/x', commonDir: '/w/app/.git', isOnDefaultBranch: false, repoName: 'app-tree', ...known }
 }
 
-// A row with no fact beside its type and its status holds the type, the location and the status alone.
+// A row with no fact beside its type and its status holds the type, the location and the status alone. It is drawn
+// with the default layout, which gives the place its glyph.
 function locationChips(cwd: string, agentPlace: AgentPlace | null | undefined): (string | undefined)[] {
   const agent = row({ cwd, type: 'Explore' })
-  const chips = agentChips(agent, resolveLocation(agent, agentPlace, SESSION), NOW)
+  const location = resolveLocation(agent, agentPlace, SESSION)
+  const chips = fitAgentRow(agentChips(agent, location, NOW), SUBAGENT, GLYPHS, Infinity)
 
   return chips.slice(1).map(chip => textOf([chip], chip.name))
 }
@@ -114,11 +118,11 @@ test('an activity that repeats the name is absent', () => {
 
 test('the type leaves before the activity loses a cell', () => {
   const chips = agentChips(FULL, null, NOW)
-  expect(agentBody(fitAgentRow(chips, SUBAGENT, 123), false)).toBe(
+  expect(agentBody(fitAgentRow(chips, SUBAGENT, GLYPHS, 123), false)).toBe(
     'Find callers │ Explore │ running │ Reading the source tree and its callers. │ ' +
       '82K/200K (41%) │ 23s │ claude-sonnet-5 │ high',
   )
-  expect(agentBody(fitAgentRow(chips, SUBAGENT, 122), false)).toBe(
+  expect(agentBody(fitAgentRow(chips, SUBAGENT, GLYPHS, 122), false)).toBe(
     'Find callers │ running │ Reading the source tree and its callers. │ ' +
       '82K/200K (41%) │ 23s │ claude-sonnet-5 │ high',
   )
@@ -127,17 +131,17 @@ test('the type leaves before the activity loses a cell', () => {
 test('the activity shrinks before a metric drops, and leaves below six cells', () => {
   const chips = agentChips(FULL, null, NOW)
   // 113 cells without the type.
-  const shrunk = fitAgentRow(chips, SUBAGENT, 103)
+  const shrunk = fitAgentRow(chips, SUBAGENT, GLYPHS, 103)
   expect(names(shrunk)).toEqual(['name', 'status', 'activity', 'context_tokens', 'elapsed', 'model', 'effort'])
   expect(textOf(shrunk, 'activity')).toBe('Reading the source tree and i…')
-  expect(textOf(fitAgentRow(chips, SUBAGENT, 80), 'activity')).toBe('Readin…')
-  expect(names(fitAgentRow(chips, SUBAGENT, 79)))
+  expect(textOf(fitAgentRow(chips, SUBAGENT, GLYPHS, 80), 'activity')).toBe('Readin…')
+  expect(names(fitAgentRow(chips, SUBAGENT, GLYPHS, 79)))
     .toEqual(['name', 'status', 'context_tokens', 'elapsed', 'model', 'effort'])
 })
 
 test('a row with no activity drops its metrics in order', () => {
   // 70 cells without the type and the activity.
-  expect(names(fitAgentRow(agentChips({ ...FULL, label: '' }, null, NOW), SUBAGENT, 69)))
+  expect(names(fitAgentRow(agentChips({ ...FULL, label: '' }, null, NOW), SUBAGENT, GLYPHS, 69)))
     .toEqual(['name', 'status', 'context_tokens', 'model', 'effort'])
 })
 
@@ -145,7 +149,7 @@ test('the folder leaves before a metric drops', () => {
   // 81 cells without the type and the activity.
   const chips = agentChips({ ...FULL, label: '' }, { kind: 'cwd', text: 'folder' }, NOW)
 
-  expect(names(fitAgentRow(chips, SUBAGENT, 80)))
+  expect(names(fitAgentRow(chips, SUBAGENT, GLYPHS, 80)))
     .toEqual(['name', 'status', 'context_tokens', 'elapsed', 'model', 'effort'])
 })
 
@@ -155,28 +159,28 @@ test('the branch leaves before a metric drops', () => {
     { ...FULL, label: '' }, { branch: 'fix-1', isOnDefaultBranch: false, kind: 'branch', repo: 'myrepo' }, NOW,
   )
 
-  expect(names(fitAgentRow(chips, SUBAGENT, 86)))
+  expect(names(fitAgentRow(chips, SUBAGENT, GLYPHS, 86)))
     .toEqual(['name', 'status', 'context_tokens', 'elapsed', 'model', 'effort'])
 })
 
 test('the status leaves behind each figure and before the name is cut', () => {
   const chips = agentChips(FULL, null, NOW)
 
-  expect(agentBody(fitAgentRow(chips, SUBAGENT, 22), false)).toBe('Find callers │ running')
-  expect(agentBody(fitAgentRow(chips, SUBAGENT, 21), false)).toBe('Find callers')
+  expect(agentBody(fitAgentRow(chips, SUBAGENT, GLYPHS, 22), false)).toBe('Find callers │ running')
+  expect(agentBody(fitAgentRow(chips, SUBAGENT, GLYPHS, 21), false)).toBe('Find callers')
 })
 
 test('the activity is cut at its turn in the order of the drops', () => {
   const chips = agentChips(FULL, null, NOW)
   const elapsedFirst = fitAgentRow(chips, subagent({
     drop: ['elapsed', 'type', 'activity', 'branch', 'cwd', 'effort', 'model', 'context_tokens', 'status'],
-  }), 122)
+  }), GLYPHS, 122)
   expect(names(elapsedFirst)).toEqual(['name', 'type', 'status', 'activity', 'context_tokens', 'model', 'effort'])
   expect(textOf(elapsedFirst, 'activity')).toBe('Reading the source tree and its callers.')
 
   const activityFirst = fitAgentRow(chips, subagent({
     drop: ['activity', 'elapsed', 'type', 'branch', 'cwd', 'effort', 'model', 'context_tokens', 'status'],
-  }), 122)
+  }), GLYPHS, 122)
   expect(names(activityFirst))
     .toEqual(['name', 'type', 'status', 'activity', 'context_tokens', 'elapsed', 'model', 'effort'])
   expect(textOf(activityFirst, 'activity')).toBe('Reading the source tree and its caller…')
@@ -186,14 +190,29 @@ test('a row starts with its line glyph, whose cells count against the width', ()
   const chips = agentChips(FULL, null, NOW)
   const line = subagent({ glyph: '»' })
 
-  expect(agentBody(fitAgentRow(chips, line, 125), false)).toBe(
+  expect(agentBody(fitAgentRow(chips, line, GLYPHS, 125), false)).toBe(
     '» Find callers │ Explore │ running │ Reading the source tree and its callers. │ ' +
       '82K/200K (41%) │ 23s │ claude-sonnet-5 │ high',
   )
-  expect(agentBody(fitAgentRow(chips, line, 124), false)).toBe(
+  expect(agentBody(fitAgentRow(chips, line, GLYPHS, 124), false)).toBe(
     '» Find callers │ running │ Reading the source tree and its callers. │ ' +
       '82K/200K (41%) │ 23s │ claude-sonnet-5 │ high',
   )
+})
+
+test('a cut name keeps its glyph and its color', () => {
+  const chips = fitAgentRow(agentChips(FULL, null, NOW), SUBAGENT, { ...GLYPHS, name: '@' }, 10)
+
+  expect(chips).toEqual([{ name: 'name', spans: [span('@ ', 'comment'), span('Find ca…', 'white')] }])
+})
+
+test('the floor of a cut activity counts its text alone', () => {
+  const chips = agentChips(FULL, null, NOW)
+  const glyphs = { ...GLYPHS, activity: '@' }
+
+  expect(textOf(fitAgentRow(chips, SUBAGENT, glyphs, 82), 'activity')).toBe('@ Readin…')
+  expect(names(fitAgentRow(chips, SUBAGENT, glyphs, 81)))
+    .toEqual(['name', 'status', 'context_tokens', 'elapsed', 'model', 'effort'])
 })
 
 test('an agent in the session\'s place shows no location', () => {

@@ -1,5 +1,7 @@
 import type { Layout, LineLayout } from '../types/index.d.ts'
+import { takeCells } from './fit.ts'
 import { object } from './json.ts'
+import { sanitize } from './palette.ts'
 
 export const LAYOUT_KEY = 'layout'
 
@@ -125,6 +127,28 @@ function rowLine(row: LineLayout, defaults: LineLayout): LineLayout {
   return { ...line, drop: line.drop.filter(chip => chip !== 'name') }
 }
 
+// Four cells hold two emoji or a label such as `ctx:`.
+const GLYPH_CELLS = 4
+
+// A glyph joins the text of its chip, so it is cleaned as the text of a chip is.
+function cleanGlyph(glyph: string): string {
+  return takeCells(sanitize(glyph), GLYPH_CELLS)
+}
+
+function cleanLine(line: LineLayout): LineLayout {
+  return { ...line, glyph: cleanGlyph(line.glyph) }
+}
+
+// A chip that a later version adds comes with its glyph, so the stored map goes over the default map. An entry that the
+// store holds empty stays empty, and its chip draws no glyph.
+function poolGlyphs(
+  stored: Readonly<Record<string, string>>, defaults: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const glyphs = Object.entries({ ...defaults, ...stored })
+
+  return Object.fromEntries(glyphs.map(([name, glyph]) => [name, cleanGlyph(glyph)]))
+}
+
 export function toLayout(value: unknown): Layout {
   const stored = storedLayout(value)
   if (stored === null) {
@@ -138,17 +162,17 @@ export function toLayout(value: unknown): Layout {
 
   return {
     band: {
-      glyphs: band.glyphs,
+      glyphs: poolGlyphs(band.glyphs, DEFAULT_LAYOUT.band.glyphs),
       lines: [
-        withUnnamed(first, onBand, firstDefault),
-        withUnnamed(second, onBand, secondDefault),
-        withUnnamed(third, onBand, thirdDefault),
+        cleanLine(withUnnamed(first, onBand, firstDefault)),
+        cleanLine(withUnnamed(second, onBand, secondDefault)),
+        cleanLine(withUnnamed(third, onBand, thirdDefault)),
       ],
     },
     rows: {
-      glyphs: rows.glyphs,
-      subagent: rowLine(rows.subagent, DEFAULT_LAYOUT.rows.subagent),
-      teammate: rowLine(rows.teammate, DEFAULT_LAYOUT.rows.teammate),
+      glyphs: poolGlyphs(rows.glyphs, DEFAULT_LAYOUT.rows.glyphs),
+      subagent: cleanLine(rowLine(rows.subagent, DEFAULT_LAYOUT.rows.subagent)),
+      teammate: cleanLine(rowLine(rows.teammate, DEFAULT_LAYOUT.rows.teammate)),
     },
   }
 }

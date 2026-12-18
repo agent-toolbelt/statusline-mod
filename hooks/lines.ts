@@ -25,22 +25,17 @@ const UNKNOWN = '-'
 // the comment color so that the line does not shift when the count arrives.
 function contextChip(facts: SessionFacts): Chip {
   const { contextPercent: percent, contextTokens: tokens, contextWindow: size } = facts
-  const glyph = span('⌸ ', 'comment')
   const hasSize = size !== null && size > 0
   if (percent === null || tokens === null || !hasSize) {
     const limit = hasSize ? formatTokens(size) : UNKNOWN
-    const spans = ratioSpans(UNKNOWN, limit, `${UNKNOWN}%`, 'comment', 'comment')
 
-    return { name: 'context_tokens', spans: [glyph, ...spans] }
+    return { name: 'context_tokens', spans: ratioSpans(UNKNOWN, limit, `${UNKNOWN}%`, 'comment', 'comment') }
   }
   const share = Math.min(Math.max(percent, 0), 100)
 
   return {
     name: 'context_tokens',
-    spans: [
-      glyph,
-      ...ratioSpans(formatTokens(tokens), formatTokens(size), `${Math.round(share)}%`, 'blue', fillColor(share)),
-    ],
+    spans: ratioSpans(formatTokens(tokens), formatTokens(size), `${Math.round(share)}%`, 'blue', fillColor(share)),
   }
 }
 
@@ -119,7 +114,7 @@ export function sessionChips(facts: SessionFacts, now: number): Chip[] {
 }
 
 function cwdChip(cwd: string, home: string | null, color: Color): Chip {
-  return { name: 'cwd', spans: [span(`⌂ ${displayPath(cwd, home)}`, color)] }
+  return { name: 'cwd', spans: [span(displayPath(cwd, home), color)] }
 }
 
 export function branchChip(
@@ -127,8 +122,8 @@ export function branchChip(
 ): Chip {
   const color: Color = isMissing ? 'red' : isOnDefaultBranch ? 'green' : 'magenta'
   const spans = repoName === null
-    ? [span(`⎇ ${branch}`, color, false, href)]
-    : [span(`⎇ ${repoName}`, isMissing ? 'red' : 'cyan', false, href), span(`/${branch}`, color, false, href)]
+    ? [span(branch, color, false, href)]
+    : [span(repoName, isMissing ? 'red' : 'cyan', false, href), span(`/${branch}`, color, false, href)]
 
   return { name: 'branch', spans }
 }
@@ -273,11 +268,30 @@ export function usageChips(view: UsageView, now: number): Chip[] {
   ].filter(chip => chip !== null)
 }
 
-export function layoutChips(chips: readonly Chip[], line: LineLayout): Chip[] {
+// The glyph of a place marks the place, so it takes the color and the link of the place.
+const PLACE_CHIPS: ReadonlySet<string> = new Set(['branch', 'cwd'])
+
+// The read of a stored layout cleans each glyph, so a glyph joins the text of a place as it is.
+function withGlyph(chip: Chip, glyph: string): Chip {
+  if (glyph === '') {
+    return chip
+  }
+  const spans = PLACE_CHIPS.has(chip.name)
+    ? chip.spans.map((part, at) => (at === 0 ? { ...part, text: `${glyph} ${part.text}` } : part))
+    : [span(`${glyph} `, 'comment'), ...chip.spans]
+
+  return { ...chip, spans }
+}
+
+// A chip's glyph is a part of the chip, so it goes on before the fit, which counts its cells.
+export function layoutChips(
+  chips: readonly Chip[], line: LineLayout, glyphs: Readonly<Record<string, string>>,
+): Chip[] {
   const byName = new Map(chips.map(chip => [chip.name, chip]))
   const hidden = new Set(line.hidden)
 
   return line.chips.filter(name => !hidden.has(name)).map(name => byName.get(name)).filter(chip => chip !== undefined)
+    .map(chip => withGlyph(chip, glyphs[chip.name] ?? ''))
 }
 
 export function lineGlyph(line: LineLayout): Span | null {
@@ -291,9 +305,11 @@ export function withLineGlyph(chips: readonly Chip[], glyph: Span | null): Chip[
   return glyph === null || first === undefined ? [...chips] : [{ ...first, spans: [glyph, ...first.spans] }, ...rest]
 }
 
-export function composeLine(chips: readonly Chip[], line: LineLayout, maxWidth: number): Chip[] {
+export function composeLine(
+  chips: readonly Chip[], line: LineLayout, glyphs: Readonly<Record<string, string>>, maxWidth: number,
+): Chip[] {
   const glyph = lineGlyph(line)
   const width = glyph === null ? maxWidth : maxWidth - cellWidth(glyph.text)
 
-  return withLineGlyph(fitLine(layoutChips(chips, line), width, line.drop), glyph)
+  return withLineGlyph(fitLine(layoutChips(chips, line, glyphs), width, line.drop), glyph)
 }

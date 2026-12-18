@@ -46,7 +46,9 @@ export async function renderBand(
   const width = Number.isFinite(e.props.bodyColumns) ? e.props.bodyColumns : Infinity
   const usage = usageFacts === null ? [] : usageChips(usageView(usageFacts, facts, env, time, options), time)
   const chips = [...sessionChips(facts, time), ...placeChips(place, env.home, hasLinks), ...usage]
-  const lines = layout.band.lines.map(line => composeLine(chips, line, width)).filter(line => line.length > 0)
+  const lines = layout.band.lines
+    .map(line => composeLine(chips, line, layout.band.glyphs, width))
+    .filter(line => line.length > 0)
   if (lines.length === 0) {
     return next(e)
   }

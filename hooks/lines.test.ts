@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import type { GitFacts, PlaceFacts, SessionFacts } from '../types/index.d.ts'
+import type { GitFacts, LineLayout, PlaceFacts, SessionFacts } from '../types/index.d.ts'
 import { DEFAULT_LAYOUT } from './layout.ts'
 import { composeLine, placeChips, sessionChips, usageChips } from './lines.ts'
 import type { Chip, Color } from './palette.ts'
@@ -9,6 +9,7 @@ import { EMPTY_SESSION } from './state.ts'
 import type { UsageView } from './usage.ts'
 
 const [SESSION_LINE, PLACE_LINE, USAGE_LINE] = DEFAULT_LAYOUT.band.lines
+const GLYPHS = DEFAULT_LAYOUT.band.glyphs
 
 function facts(known: Partial<SessionFacts>): SessionFacts {
   return { ...EMPTY_SESSION, ...known }
@@ -41,6 +42,11 @@ function usageView(known: Partial<UsageView>): UsageView {
 
 const SESSION_23 = { isStale: false, percent: 23, resetsAt: null }
 const MAX = usageView({ email: 'a@example.com', plan: 'Max 20x', session: SESSION_23 })
+
+// The chip functions write no glyph, so a chip's text with its glyph is read off a line of the default layout.
+function drawn(chips: readonly Chip[], line: LineLayout): Chip[] {
+  return composeLine(chips, line, GLYPHS, Infinity)
+}
 
 function textOf(chips: readonly Chip[], name: string): string | undefined {
   return chips.find(chip => chip.name === name)?.spans.map(part => part.text).join('')
@@ -90,14 +96,15 @@ test('the effort chip shows a known level alone', () => {
 test('the context chip shows the engine\'s count', () => {
   const context = { contextPercent: 41, contextTokens: 412000, contextWindow: 1000000 }
 
-  expect(textOf(sessionChips(facts(context), 0), 'context_tokens')).toBe('⌸ 412K/1M (41%)')
+  expect(textOf(drawn(sessionChips(facts(context), 0), SESSION_LINE), 'context_tokens')).toBe('⌸ 412K/1M (41%)')
 })
 
 test('the context chip keeps its place with dashes before a count', () => {
   const window = { contextPercent: null, contextTokens: null, contextWindow: 1000000 }
 
-  expect(textOf(sessionChips(facts(window), 0), 'context_tokens')).toBe('⌸ -/1M (-%)')
-  expect(textOf(sessionChips(facts({ ...window, contextWindow: null }), 0), 'context_tokens')).toBe('⌸ -/- (-%)')
+  expect(textOf(drawn(sessionChips(facts(window), 0), SESSION_LINE), 'context_tokens')).toBe('⌸ -/1M (-%)')
+  expect(textOf(drawn(sessionChips(facts({ ...window, contextWindow: null }), 0), SESSION_LINE), 'context_tokens'))
+    .toBe('⌸ -/- (-%)')
 })
 
 test('a model id with nothing left to draw gives no chip', () => {
@@ -118,15 +125,15 @@ test('a hidden chip leaves before the fit', () => {
     model: 'claude-fable-5-2',
   }), 0)
 
-  expect(composeLine(chips, { ...SESSION_LINE, hidden: ['model'] }, 49).map(chip => chip.name))
+  expect(composeLine(chips, { ...SESSION_LINE, hidden: ['model'] }, GLYPHS, 49).map(chip => chip.name))
     .toEqual(['context_tokens', 'cache', 'cache_age', 'effort'])
 })
 
 test('the cwd chip shows outside a repository alone', () => {
   const inside = { ...OUTSIDE, git: gitFacts({ branch: 'feat/x', repoName: 'app' }) }
 
-  expect(textOf(placeChips(OUTSIDE, '/home/u', false), 'cwd')).toBe('⌂ ~/projects/app')
-  expect(textOf(placeChips(inside, '/home/u', false), 'cwd')).toBeUndefined()
+  expect(textOf(drawn(placeChips(OUTSIDE, '/home/u', false), PLACE_LINE), 'cwd')).toBe('⌂ ~/projects/app')
+  expect(textOf(drawn(placeChips(inside, '/home/u', false), PLACE_LINE), 'cwd')).toBeUndefined()
 })
 
 test('the place line drops in its order', () => {
@@ -145,23 +152,23 @@ test('the place line drops in its order', () => {
   // `⎇ app/feat/x │ +2 -1 ~3 │ stash:1 │ sync:+1/-2 │ rebase │ gwt` is 61 cells.
   const chips = placeChips({ ...OUTSIDE, git }, null, false)
 
-  expect(composeLine(chips, PLACE_LINE, 60).map(chip => chip.name))
+  expect(composeLine(chips, PLACE_LINE, GLYPHS, 60).map(chip => chip.name))
     .toEqual(['branch', 'git_files', 'git_stash', 'git_sync', 'git_state'])
 })
 
 test('a repository with no readable branch keeps its other chips', () => {
   const chips = placeChips({ ...OUTSIDE, git: gitFacts({ stash: 1, state: 'merge' }) }, '/home/u', false)
 
-  expect(chips.map(chip => chip.spans.map(part => part.text).join('')))
+  expect(drawn(chips, PLACE_LINE).map(chip => chip.spans.map(part => part.text).join('')))
     .toEqual(['⌂ ~/projects/app', 'stash:1', 'merge'])
 })
 
 test('a missing directory shows its identity in red', () => {
   const { cwd } = OUTSIDE
-  const gone = placeChips(
+  const gone = drawn(placeChips(
     { cwd, isMissing: true, kept: { branch: 'feat/x', repoName: 'app' }, link: null }, '/home/u', false,
-  )
-  const bare = placeChips({ cwd, isMissing: true, kept: null, link: null }, '/home/u', false)
+  ), PLACE_LINE)
+  const bare = drawn(placeChips({ cwd, isMissing: true, kept: null, link: null }, '/home/u', false), PLACE_LINE)
 
   expect(textOf(gone, 'branch')).toBe('⎇ app/feat/x')
   expect(colorsOf(gone, 'branch')).toEqual(['red'])
@@ -172,12 +179,12 @@ test('a missing directory shows its identity in red', () => {
 test('the first chip shown carries the glyph, whose cells count against the width', () => {
   const chips = usageChips(MAX, 0)
   const line = { ...USAGE_LINE, hidden: ['usage_account'] }
-  const shown = composeLine(chips, line, 120)
+  const shown = composeLine(chips, line, GLYPHS, 120)
 
   expect(shown[0]?.name).toBe('usage_plan')
   expect(shown[0]?.spans[0]).toEqual(span('⌁ ', 'comment'))
   // `Max 20x │ 5h:23%` is 16 cells, and the glyph takes two more.
-  expect(composeLine(chips, line, 17).map(chip => chip.name)).toEqual(['usage_session'])
+  expect(composeLine(chips, line, GLYPHS, 17).map(chip => chip.name)).toEqual(['usage_session'])
 })
 
 test('a usage line that is too wide keeps its failure chip', () => {
@@ -185,11 +192,11 @@ test('a usage line that is too wide keeps its failure chip', () => {
 
   // `5h:23% │ usage:503` is 18 cells, and the glyph takes two more. The glyph and `usage:503` alone take 11, so at 5
   // cells the chip stays only where the drop order never names it.
-  expect(composeLine(chips, USAGE_LINE, 5).map(chip => chip.name)).toEqual(['usage_error'])
+  expect(composeLine(chips, USAGE_LINE, GLYPHS, 5).map(chip => chip.name)).toEqual(['usage_error'])
 })
 
 test('a budget below zero draws nothing', () => {
-  expect(composeLine(usageChips(MAX, 0), USAGE_LINE, 1)).toEqual([])
+  expect(composeLine(usageChips(MAX, 0), USAGE_LINE, GLYPHS, 1)).toEqual([])
 })
 
 test('the account chip holds 32 characters and no control character', () => {

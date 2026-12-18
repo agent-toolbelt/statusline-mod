@@ -385,6 +385,41 @@ test('a band line starts with the glyph of its layout', async ($, on) => {
   expect(await bandChips($)).toEqual(['» ⌸ 412K/1M (41%)', 'Fable 5.2'])
 })
 
+test('a chip draws the glyph of the layout, and an empty glyph draws no space', async ($, on) => {
+  const host = fakeHost(on, { usage: TOKENS })
+  host.store.set(LAYOUT_KEY, bandLayout([], { ...DEFAULT_LAYOUT.band.glyphs, context_tokens: '', model: 'M' }))
+  await startSession($, host)
+
+  expect(await bandChips($)).toEqual(['412K/1M (41%)', 'M Fable 5.2'])
+})
+
+test('a chip that the glyphs of a layout do not name draws its default glyph', async ($, on) => {
+  const host = fakeHost(on, { usage: TOKENS })
+  host.store.set(LAYOUT_KEY, bandLayout([], {}))
+  await startSession($, host)
+
+  expect(await bandChips($)).toEqual(['⌸ 412K/1M (41%)', 'Fable 5.2'])
+})
+
+test('a glyph longer than four cells is cut to four', async ($, on) => {
+  const host = fakeHost(on, { usage: TOKENS })
+  host.store.set(LAYOUT_KEY, bandLayout([], { ...DEFAULT_LAYOUT.band.glyphs, model: 'abcde' }))
+  await startSession($, host)
+
+  expect(await bandChips($)).toContain('abcd Fable 5.2')
+})
+
+const NO_LINKS = { options: { links: false } }
+
+// The branch is no link, so the terminal and the desktop draw the same texts.
+test('a glyph that is a control character draws no glyph and no space', NO_LINKS, async ($, on) => {
+  const host = fakeHost(on, { ...CHECKOUT, usage: TOKENS })
+  host.store.set(LAYOUT_KEY, bandLayout([], { ...DEFAULT_LAYOUT.band.glyphs, branch: '\u{1b}' }))
+  await startSession($, host)
+
+  expect((await bandRows($))[1]).toEqual(['app/feat/x'])
+})
+
 test('a session takes a layout that another session stored', async ($, on) => {
   const host = fakeHost(on, { usage: TOKENS })
   await startSession($, host)

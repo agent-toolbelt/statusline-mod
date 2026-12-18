@@ -44,7 +44,7 @@ export async function renderAgentRow(
   const level = props.parentId === undefined ? 0 : agents.levels[props.id] ?? 1
   const location = resolveLocation(row, agents.places[props.cwd], place)
   const line = props.kind === 'in_process_teammate' ? layout.rows.teammate : layout.rows.subagent
-  const chips = fitAgentRow(agentChips(row, location, now), line, rowBudget(props.columns, level))
+  const chips = fitAgentRow(agentChips(row, location, now), line, layout.rows.glyphs, rowBudget(props.columns, level))
   const body = agentBody(chips, env.hasColor)
 
   // An empty body hides the row, so a row with nothing to show keeps the engine's.

@@ -179,13 +179,15 @@ function bandLines() {
     staleAfterMs(FETCH_INTERVAL_SECONDS),
   )
   const chips = [...sessionChips(session, NOW), ...placeChips(place, '/home/user', false), ...usageChips(view, NOW)]
+  const { glyphs, lines } = DEFAULT_LAYOUT.band
 
-  return DEFAULT_LAYOUT.band.lines.map(line => bandRuns(composeLine(chips, line, BAND_COLUMNS)))
+  return lines.map(line => bandRuns(composeLine(chips, line, glyphs, BAND_COLUMNS)))
 }
 
 function agentLines() {
   const location = resolveLocation(agent, agentPlace, place)
-  const chips = fitAgentRow(agentChips(agent, location, NOW), DEFAULT_LAYOUT.rows.subagent, rowBudget(ROW_COLUMNS, 0))
+  const { glyphs, subagent } = DEFAULT_LAYOUT.rows
+  const chips = fitAgentRow(agentChips(agent, location, NOW), subagent, glyphs, rowBudget(ROW_COLUMNS, 0))
 
   return [sgrRuns(agentBody(chips, true))]
 }
