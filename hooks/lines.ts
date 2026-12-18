@@ -306,7 +306,7 @@ function lineGlyph(line: LineLayout): Span | null {
   return line.glyph === '' ? null : glyphSpan(line.glyph)
 }
 
-// Put on a chip before the fit, the glyph would leave with that chip when it is hidden or dropped.
+// Put on a chip before the fit, the line's glyph would leave with that chip when it is hidden or dropped.
 function withLineGlyph(chips: readonly Chip[], glyph: Span | null): Chip[] {
   const [first, ...rest] = chips
 
