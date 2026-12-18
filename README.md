@@ -113,8 +113,8 @@ A fetched figure keeps its fill color while its fetch is no older than 120 secon
 those are longer. After that the mod draws the figure in the comment color. A window leaves the line at its reset time,
 and the spend at the start of the next month.
 
-The account chip puts your email on screen. A layout hides it with the name `usage_account` in `hidden` of the chip's
-line.
+The account chip puts your email on screen. A [layout](docs/reference.md#the-layout) hides it with the name
+`usage_account` in `hidden` of the chip's line.
 
 The [reference](docs/reference.md#what-the-mod-reads-and-sends) holds the full rules: what the mod reads, sends and
 stores with the line on, how it follows a switch of the login, and when no request leaves.
