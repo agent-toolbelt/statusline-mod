@@ -184,12 +184,21 @@ const ELSEWHERE: HostOptions = { ...PLAIN, cwd: '/w/app', git: { head: 'feat/y\n
 
 const START = { agent_id: 'a1', agent_type: 'Explore' }
 
-test('a teammate\'s row stays the engine\'s', async ($, on) => {
+const TEAMMATE = { kind: 'in_process_teammate', name: 'reviewer' } as const
+
+test('a teammate\'s row takes the mod\'s chips', async ($, on) => {
   const host = fakeHost(on)
   await startSession($, host)
 
-  expect(await rowBody($, host, { kind: 'in_process_teammate' })).toBeUndefined()
-  expect(await rowBody($, host, { kind: 'local_agent' })).toContain('Explore')
+  expect(await rowBody($, host, TEAMMATE)).toContain('reviewer')
+})
+
+test('a row stays the engine\'s with the agent rows off', { options: { agent_rows: false } }, async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+
+  expect(await rowBody($, host, TEAMMATE)).toBeUndefined()
+  expect(await rowBody($, host)).toBeUndefined()
 })
 
 test('a row that the fit leaves with no chip is the engine\'s row, never an empty body',

@@ -32,7 +32,7 @@ export async function renderAgentRow(
   $: EngineInterface, e: Parameters<RowHook>[1], next: Parameters<RowHook>[2], options: Options,
 ) {
   const { props } = e
-  if (!options.hasAgentRows || props.kind !== 'local_agent') {
+  if (!options.hasAgentRows) {
     return next(e)
   }
   const [agents, place, env, now] = await Promise.all([readAgents($), readPlace($), readEnv($), $.clock.now()])
