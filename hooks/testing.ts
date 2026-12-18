@@ -4,6 +4,7 @@ import type {
 import { expect, mock } from 'claude-code/testing'
 import type { Engine, FoundElement, MockClock, Mounted } from 'claude-code/testing'
 
+import { LAYOUT_KEY } from './layout.ts'
 import { SEPARATOR } from './palette.ts'
 
 // 2026-11-18T10:03:20.000Z, 200 seconds after a transcript row at 10:00.
@@ -99,7 +100,11 @@ export type FakeHost = {
   model: string
   // The path of each file read that the mod asked for, oldest first.
   reads: string[]
-  // How many of the store's next reads reject, counted down by each one.
+  // How many of the next reads of the stored layout reject, counted down by each one.
+  refusedLayoutReads: number
+  // How many of the store's next reads of another key reject, counted down by each one. Each tick reads the layout
+  // ahead of its usage round, so a counter shared with the layout would spend on that read a refusal meant for the
+  // round.
   refusedStoreReads: number
   // How many of the store's next writes reject, counted down by each one.
   refusedStoreWrites: number
@@ -178,6 +183,7 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
     listReads: 0,
     model: options.model ?? 'claude-fable-5-2',
     reads: [],
+    refusedLayoutReads: 0,
     refusedStoreReads: 0,
     refusedStoreWrites: 0,
     requests: [],
@@ -203,7 +209,11 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
 
   // The engine keeps a value as JSON, so a reader never holds the object that the writer passed.
   on('store.get', (_, e) => {
-    if (host.refusedStoreReads > 0) {
+    if (e.key === LAYOUT_KEY && host.refusedLayoutReads > 0) {
+      host.refusedLayoutReads -= 1
+      throw new Error('no store call')
+    }
+    if (e.key !== LAYOUT_KEY && host.refusedStoreReads > 0) {
       host.refusedStoreReads -= 1
       throw new Error('no store call')
     }

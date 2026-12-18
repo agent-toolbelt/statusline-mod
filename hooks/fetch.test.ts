@@ -1222,3 +1222,16 @@ test('the engine\'s windows open the line on a custom endpoint', LINE_ON, async 
   await measureWindow($, 'spend_limit', 23)
   expect(await bandText($)).not.toContain('⌁')
 })
+
+test('the account chip stays hidden until a read of the layout lands', LINE_ON, async ($, on) => {
+  const host = fakeHost(on, STOCK)
+  host.refusedLayoutReads = 1
+  await startSession($, host)
+  // The figure shows that the round of the start has ended, so its email would be on the band by now.
+  const atStart = await bandText($)
+  expect(atStart).toContain('5h:23%')
+  expect(atStart).not.toContain('a@example.com')
+
+  await host.clock.advance(10000)
+  expect(await bandText($)).toContain('a@example.com')
+})

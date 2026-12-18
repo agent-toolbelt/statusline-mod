@@ -1,11 +1,9 @@
-import type { GitFacts, PlaceFacts, SessionFacts } from '../types/index.d.ts'
+import type { GitFacts, LineLayout, PlaceFacts, SessionFacts } from '../types/index.d.ts'
 import { cellWidth, fitLine } from './fit.ts'
 import { displayPath, formatDuration, formatTokens, modelLabel } from './format.ts'
 import type { Chip, Color, Span } from './palette.ts'
 import { fillColor, span } from './palette.ts'
 import type { Meter, SpendMeter, UsageView } from './usage.ts'
-
-export const SESSION_DROP: readonly string[] = ['cache', 'cache_age', 'effort']
 
 const FIVE_MINUTES = 300000
 const ONE_HOUR = 3600000
@@ -120,8 +118,6 @@ export function sessionChips(facts: SessionFacts, now: number): Chip[] {
     .filter(chip => chip !== null)
 }
 
-export const PLACE_DROP: readonly string[] = ['git_worktree', 'git_stash', 'git_sync', 'git_state', 'git_files']
-
 function cwdChip(cwd: string, home: string | null, color: Color): Chip {
   return { name: 'cwd', spans: [span(`⌂ ${displayPath(cwd, home)}`, color)] }
 }
@@ -194,13 +190,6 @@ export function placeChips(place: PlaceFacts | null, home: string | null, hasLin
   return [identity, filesChip(git), stashChip(git), syncChip(git), stateChip(git), worktreeChip(git)]
     .filter(chip => chip !== null)
 }
-
-// `usage_error` is the one sign of a route that fails with no fetched answer, so the order leaves it out.
-export const USAGE_DROP: readonly string[] = [
-  'usage_plan', 'usage_account', 'usage_spend', 'usage_fable', 'usage_week', 'usage_session',
-]
-
-export const USAGE_GLYPH: Span = span('⌁ ', 'comment')
 
 const ACCOUNT_LENGTH = 32
 
@@ -284,15 +273,27 @@ export function usageChips(view: UsageView, now: number): Chip[] {
   ].filter(chip => chip !== null)
 }
 
+export function layoutChips(chips: readonly Chip[], line: LineLayout): Chip[] {
+  const byName = new Map(chips.map(chip => [chip.name, chip]))
+  const hidden = new Set(line.hidden)
+
+  return line.chips.filter(name => !hidden.has(name)).map(name => byName.get(name)).filter(chip => chip !== undefined)
+}
+
+export function lineGlyph(line: LineLayout): Span | null {
+  return line.glyph === '' ? null : span(`${line.glyph} `, 'comment')
+}
+
 // Put on a chip before the fit, the glyph would leave with that chip when it is hidden or dropped.
-export function composeLine(
-  chips: readonly Chip[], hidden: ReadonlySet<string>, maxWidth: number, dropOrder: readonly string[], glyph?: Span,
-): Chip[] {
-  const width = glyph === undefined ? maxWidth : maxWidth - cellWidth(glyph.text)
-  const kept = fitLine(chips.filter(chip => !hidden.has(chip.name)), width, dropOrder)
-  const [first, ...rest] = kept
-  if (glyph === undefined || first === undefined) {
-    return kept
-  }
-  return [{ ...first, spans: [glyph, ...first.spans] }, ...rest]
+export function withLineGlyph(chips: readonly Chip[], glyph: Span | null): Chip[] {
+  const [first, ...rest] = chips
+
+  return glyph === null || first === undefined ? [...chips] : [{ ...first, spans: [glyph, ...first.spans] }, ...rest]
+}
+
+export function composeLine(chips: readonly Chip[], line: LineLayout, maxWidth: number): Chip[] {
+  const glyph = lineGlyph(line)
+  const width = glyph === null ? maxWidth : maxWidth - cellWidth(glyph.text)
+
+  return withLineGlyph(fitLine(layoutChips(chips, line), width, line.drop), glyph)
 }

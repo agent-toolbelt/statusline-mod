@@ -2,12 +2,10 @@ import type { EngineInterface, MatchedHook } from 'claude-code'
 
 import type { EnvFacts, SessionFacts, UsageFacts } from '../types/index.d.ts'
 import { accountOf } from './fetch.ts'
-import {
-  composeLine, PLACE_DROP, placeChips, SESSION_DROP, sessionChips, USAGE_DROP, USAGE_GLYPH, usageChips,
-} from './lines.ts'
+import { composeLine, placeChips, sessionChips, usageChips } from './lines.ts'
 import type { Options } from './options.ts'
 import { HEX, joinChips } from './palette.ts'
-import { readEnv, readNow, readPlace, readSession, readUsage } from './state.ts'
+import { readEnv, readLayout, readNow, readPlace, readSession, readUsage } from './state.ts'
 import { mergeUsage, staleAfterMs } from './usage.ts'
 import type { UsageView } from './usage.ts'
 
@@ -35,8 +33,9 @@ export async function renderBand(
   if (e.props.hasSurvey) {
     return next(e)
   }
-  const [facts, place, env, stored, clock, usageFacts] = await Promise.all([
-    readSession($), readPlace($), readEnv($), readNow($), $.clock.now(), options.hasUsageLine ? readUsage($) : null,
+  const [facts, place, env, layout, stored, clock, usageFacts] = await Promise.all([
+    readSession($), readPlace($), readEnv($), readLayout($), readNow($), $.clock.now(),
+    options.hasUsageLine ? readUsage($) : null,
   ])
   // The tick's write redraws the band, and the clock keeps an age right when a step redraws it between two ticks.
   const time = Math.max(stored, clock)
@@ -46,11 +45,8 @@ export async function renderBand(
   // too wide and lose each chip of its drop order.
   const width = Number.isFinite(e.props.bodyColumns) ? e.props.bodyColumns : Infinity
   const usage = usageFacts === null ? [] : usageChips(usageView(usageFacts, facts, env, time, options), time)
-  const lines = [
-    composeLine(sessionChips(facts, time), options.hiddenChips, width, SESSION_DROP),
-    composeLine(placeChips(place, env.home, hasLinks), options.hiddenChips, width, PLACE_DROP),
-    composeLine(usage, options.hiddenChips, width, USAGE_DROP, USAGE_GLYPH),
-  ].filter(line => line.length > 0)
+  const chips = [...sessionChips(facts, time), ...placeChips(place, env.home, hasLinks), ...usage]
+  const lines = layout.band.lines.map(line => composeLine(chips, line, width)).filter(line => line.length > 0)
   if (lines.length === 0) {
     return next(e)
   }

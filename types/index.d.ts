@@ -98,6 +98,7 @@ declare module 'claude-code' {
     'statusline-mod': {
       agents: AgentFacts
       env: EnvFacts
+      layout: Layout
       now: number
       place: PlaceFacts | null
       session: SessionFacts

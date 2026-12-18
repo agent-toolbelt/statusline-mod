@@ -1,8 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { AgentFacts, EnvFacts, PlaceFacts, SessionFacts, UsageFacts } from '../types/index.d.ts'
+import type { AgentFacts, EnvFacts, Layout, PlaceFacts, SessionFacts, UsageFacts } from '../types/index.d.ts'
 import { isSame } from './json.ts'
+import { DEFAULT_LAYOUT } from './layout.ts'
 import { EMPTY_USAGE } from './usage.ts'
 
 export const EMPTY_SESSION: SessionFacts = {
@@ -31,10 +32,26 @@ export const UNREAD_ENV: EnvFacts = {
   isCustomEndpoint: true,
 }
 
+// What the band and the rows read before a read of the stored layout has landed: before the start's read, or after one
+// that the store refused. A person can hide the account chip to keep the email off the screen, so the chip stays
+// hidden until a layout that a read gave shows it.
+export const UNREAD_LAYOUT: Layout = {
+  ...DEFAULT_LAYOUT,
+  band: {
+    ...DEFAULT_LAYOUT.band,
+    lines: [
+      DEFAULT_LAYOUT.band.lines[0],
+      DEFAULT_LAYOUT.band.lines[1],
+      { ...DEFAULT_LAYOUT.band.lines[2], hidden: ['usage_account'] },
+    ],
+  },
+}
+
 const EMPTY_AGENTS: AgentFacts = { levels: {}, places: {} }
 
 const AGENTS = { plugin: 'statusline-mod', key: 'agents' } as const
 const ENV = { plugin: 'statusline-mod', key: 'env' } as const
+const LAYOUT = { plugin: 'statusline-mod', key: 'layout' } as const
 const NOW = { plugin: 'statusline-mod', key: 'now' } as const
 const PLACE = { plugin: 'statusline-mod', key: 'place' } as const
 const SESSION = { plugin: 'statusline-mod', key: 'session' } as const
@@ -44,6 +61,7 @@ const USAGE = { plugin: 'statusline-mod', key: 'usage' } as const
 // write of the state goes through this file.
 const agents = atom(AGENTS, EMPTY_AGENTS)
 const env = atom(ENV, UNREAD_ENV)
+const layout = atom(LAYOUT, UNREAD_LAYOUT)
 const now = atom(NOW, 0)
 const place = atom(PLACE, null)
 const session = atom(SESSION, EMPTY_SESSION)
@@ -61,6 +79,10 @@ export async function readAgents($: EngineInterface): Promise<AgentFacts> {
 
 export async function readEnv($: EngineInterface): Promise<EnvFacts> {
   return read($, env)
+}
+
+export async function readLayout($: EngineInterface): Promise<Layout> {
+  return read($, layout)
 }
 
 export async function readNow($: EngineInterface): Promise<number> {
@@ -91,6 +113,12 @@ export async function writeAgents($: EngineInterface, facts: AgentFacts): Promis
 
 export async function writeEnv($: EngineInterface, facts: EnvFacts): Promise<void> {
   await $.state.set(ENV, facts)
+}
+
+export async function writeLayout($: EngineInterface, value: Layout): Promise<void> {
+  if (!(await isHeld(read($, layout), value))) {
+    await $.state.set(LAYOUT, value)
+  }
 }
 
 export async function writeNow($: EngineInterface, time: number): Promise<void> {

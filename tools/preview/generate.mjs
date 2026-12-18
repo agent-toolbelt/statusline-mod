@@ -3,9 +3,8 @@ import { join } from 'node:path'
 
 import { agentBody, agentChips, fitAgentRow, resolveLocation, rowBudget } from '../../hooks/agent.ts'
 import { cellWidth } from '../../hooks/fit.ts'
-import {
-  composeLine, PLACE_DROP, placeChips, SESSION_DROP, sessionChips, USAGE_DROP, USAGE_GLYPH, usageChips,
-} from '../../hooks/lines.ts'
+import { DEFAULT_LAYOUT } from '../../hooks/layout.ts'
+import { composeLine, placeChips, sessionChips, usageChips } from '../../hooks/lines.ts'
 import { HEX, joinChips } from '../../hooks/palette.ts'
 import { mergeUsage, staleAfterMs } from '../../hooks/usage.ts'
 
@@ -179,13 +178,9 @@ function bandLines() {
     { session: session.liveSession, week: session.liveWeek }, usage, email, NOW,
     staleAfterMs(FETCH_INTERVAL_SECONDS),
   )
-  const hidden = new Set()
+  const chips = [...sessionChips(session, NOW), ...placeChips(place, '/home/user', false), ...usageChips(view, NOW)]
 
-  return [
-    composeLine(sessionChips(session, NOW), hidden, BAND_COLUMNS, SESSION_DROP),
-    composeLine(placeChips(place, '/home/user', false), hidden, BAND_COLUMNS, PLACE_DROP),
-    composeLine(usageChips(view, NOW), hidden, BAND_COLUMNS, USAGE_DROP, USAGE_GLYPH),
-  ].map(bandRuns)
+  return DEFAULT_LAYOUT.band.lines.map(line => bandRuns(composeLine(chips, line, BAND_COLUMNS)))
 }
 
 function agentLines() {

@@ -2,9 +2,11 @@ import type { SessionUsage } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
+import type { Layout, LineLayout } from '../types/index.d.ts'
+import { DEFAULT_LAYOUT, LAYOUT_KEY } from './layout.ts'
 import type { HostOptions } from './testing.ts'
 import {
-  bandChips, drawBand, fakeHost, mountBand, runStep, spanColor, startSession, stepUsage,
+  bandChips, bandRows, drawBand, fakeHost, mountBand, runStep, spanColor, startSession, stepUsage,
 } from './testing.ts'
 
 const TRANSCRIPT = '/projects/app/session.jsonl'
@@ -39,6 +41,19 @@ const TOKENS = {
   rateLimits: [],
   startedAt: 1794996000000,
 }
+
+// The default layout with the given members over each band line at the same place, and with the given glyphs.
+function bandLayout(lines: readonly Partial<LineLayout>[], glyphs = DEFAULT_LAYOUT.band.glyphs): Layout {
+  const [first, second, third] = DEFAULT_LAYOUT.band.lines
+
+  return {
+    ...DEFAULT_LAYOUT,
+    band: { glyphs, lines: [{ ...first, ...lines[0] }, { ...second, ...lines[1] }, { ...third, ...lines[2] }] },
+  }
+}
+
+const HIDDEN_MODEL = bandLayout([{ hidden: ['model'] }])
+const MODEL_FIRST = bandLayout([{ chips: ['model', 'context_tokens', 'cache', 'cache_age', 'effort'] }])
 
 test('the band draws the facts of a step', async ($, on) => {
   const host = fakeHost(on, { model: 'claude-sonnet-5-5' })
@@ -240,10 +255,9 @@ test('an agent\'s session event leaves the facts alone', async ($, on) => {
   expect(await bandChips($)).toContain('cache:80%')
 })
 
-const NO_CHIP = { options: { hidden_chips: 'context_tokens,model' } }
-
-test('a band with no chip is the engine\'s node', NO_CHIP, async ($, on) => {
+test('a band with no chip is the engine\'s node', async ($, on) => {
   const host = fakeHost(on)
+  host.store.set(LAYOUT_KEY, bandLayout([{ hidden: ['context_tokens', 'model'] }]))
   // Stands for the engine's own node, which the band yields to.
   on('ui.render', { component: 'AbovePrompt' }, ($$, e) => {
     const { Text } = $$.ui.resolve(e)
@@ -294,8 +308,9 @@ test('the branch is no link with the option off', { options: { links: false } },
   expect(desktop.texts).toContain('⎇ app')
 })
 
-test('a hidden chip is not drawn', { options: { hidden_chips: 'model' } }, async ($, on) => {
+test('a hidden chip is not drawn', async ($, on) => {
   const host = fakeHost(on, { usage: TOKENS })
+  host.store.set(LAYOUT_KEY, HIDDEN_MODEL)
   await startSession($, host)
 
   expect(await bandChips($)).toEqual(['⌸ 412K/1M (41%)'])
@@ -329,4 +344,73 @@ test('a model switch redraws the model chip', async ($, on) => {
   })
 
   expect(await bandChips($)).toContain('Haiku 4.5')
+})
+
+test('a band line draws its chips in the order of the layout', async ($, on) => {
+  const host = fakeHost(on, { usage: TOKENS })
+  host.store.set(LAYOUT_KEY, MODEL_FIRST)
+  await startSession($, host)
+
+  expect(await bandChips($)).toEqual(['Fable 5.2', '⌸ 412K/1M (41%)'])
+})
+
+// The branch is no link, so the terminal and the desktop draw the same texts.
+test('a band chip draws on the line that the layout gives it', { options: { links: false } }, async ($, on) => {
+  const host = fakeHost(on, { ...CHECKOUT, usage: TOKENS })
+  const [, place] = DEFAULT_LAYOUT.band.lines
+  host.store.set(LAYOUT_KEY, bandLayout([
+    { chips: ['context_tokens', 'cache', 'cache_age', 'effort'] },
+    { chips: [...place.chips, 'model'] },
+  ]))
+  await startSession($, host)
+
+  expect(await bandRows($)).toEqual([['⌸ 412K/1M (41%)'], ['⎇ app/feat/x', 'Fable 5.2']])
+})
+
+test('a line drops its chips in the order of the layout', async ($, on) => {
+  const host = fakeHost(on, { usage: TOKENS })
+  host.store.set(LAYOUT_KEY, bandLayout([{ drop: ['context_tokens'] }]))
+  await startSession($, host)
+  await runStep($, host, { effort: 'high', usage: CACHED })
+
+  // `⌸ 412K/1M (41%) │ cache:80% │ cache_age:0s │ Fable 5.2 │ high` is 61 cells.
+  expect(await bandChips($, { bodyColumns: 60 })).toEqual(['cache:80%', 'cache_age:0s', 'Fable 5.2', 'high'])
+})
+
+test('a band line starts with the glyph of its layout', async ($, on) => {
+  const host = fakeHost(on, { usage: TOKENS })
+  host.store.set(LAYOUT_KEY, bandLayout([{ glyph: '»' }]))
+  await startSession($, host)
+
+  expect(await bandChips($)).toEqual(['» ⌸ 412K/1M (41%)', 'Fable 5.2'])
+})
+
+test('a session takes a layout that another session stored', async ($, on) => {
+  const host = fakeHost(on, { usage: TOKENS })
+  await startSession($, host)
+  host.store.set(LAYOUT_KEY, HIDDEN_MODEL)
+  await host.clock.advance(10000)
+
+  expect(await bandChips($)).toEqual(['⌸ 412K/1M (41%)'])
+})
+
+test('a refused read of the layout keeps the lines', async ($, on) => {
+  const host = fakeHost(on, { usage: TOKENS })
+  host.store.set(LAYOUT_KEY, HIDDEN_MODEL)
+  await startSession($, host)
+  host.refusedLayoutReads = 1
+  await host.clock.advance(10000)
+
+  expect(await bandChips($)).toEqual(['⌸ 412K/1M (41%)'])
+})
+
+test('a stored value that is no layout draws the default lines', async ($, on) => {
+  const host = fakeHost(on, { usage: TOKENS })
+  // A text in place of a list, as a hand edit can leave it, passes each later rule of the read without an error, so
+  // the check of the shape alone keeps the stored order off the band. A missing member would throw in those rules.
+  const teammate = { ...DEFAULT_LAYOUT.rows.teammate, hidden: 'type' }
+  host.store.set(LAYOUT_KEY, { ...MODEL_FIRST, rows: { ...MODEL_FIRST.rows, teammate } })
+  await startSession($, host)
+
+  expect(await bandChips($)).toEqual(['⌸ 412K/1M (41%)', 'Fable 5.2'])
 })

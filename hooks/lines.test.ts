@@ -1,12 +1,14 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { GitFacts, PlaceFacts, SessionFacts } from '../types/index.d.ts'
-import {
-  composeLine, PLACE_DROP, placeChips, SESSION_DROP, sessionChips, USAGE_DROP, USAGE_GLYPH, usageChips,
-} from './lines.ts'
+import { DEFAULT_LAYOUT } from './layout.ts'
+import { composeLine, placeChips, sessionChips, usageChips } from './lines.ts'
 import type { Chip, Color } from './palette.ts'
+import { span } from './palette.ts'
 import { EMPTY_SESSION } from './state.ts'
 import type { UsageView } from './usage.ts'
+
+const [SESSION_LINE, PLACE_LINE, USAGE_LINE] = DEFAULT_LAYOUT.band.lines
 
 function facts(known: Partial<SessionFacts>): SessionFacts {
   return { ...EMPTY_SESSION, ...known }
@@ -116,7 +118,7 @@ test('a hidden chip leaves before the fit', () => {
     model: 'claude-fable-5-2',
   }), 0)
 
-  expect(composeLine(chips, new Set(['model']), 49, SESSION_DROP).map(chip => chip.name))
+  expect(composeLine(chips, { ...SESSION_LINE, hidden: ['model'] }, 49).map(chip => chip.name))
     .toEqual(['context_tokens', 'cache', 'cache_age', 'effort'])
 })
 
@@ -143,7 +145,7 @@ test('the place line drops in its order', () => {
   // `⎇ app/feat/x │ +2 -1 ~3 │ stash:1 │ sync:+1/-2 │ rebase │ gwt` is 61 cells.
   const chips = placeChips({ ...OUTSIDE, git }, null, false)
 
-  expect(composeLine(chips, new Set(), 60, PLACE_DROP).map(chip => chip.name))
+  expect(composeLine(chips, PLACE_LINE, 60).map(chip => chip.name))
     .toEqual(['branch', 'git_files', 'git_stash', 'git_sync', 'git_state'])
 })
 
@@ -169,13 +171,13 @@ test('a missing directory shows its identity in red', () => {
 
 test('the first chip shown carries the glyph, whose cells count against the width', () => {
   const chips = usageChips(MAX, 0)
-  const shown = composeLine(chips, new Set(['usage_account']), 120, USAGE_DROP, USAGE_GLYPH)
+  const line = { ...USAGE_LINE, hidden: ['usage_account'] }
+  const shown = composeLine(chips, line, 120)
 
   expect(shown[0]?.name).toBe('usage_plan')
-  expect(shown[0]?.spans[0]).toEqual(USAGE_GLYPH)
+  expect(shown[0]?.spans[0]).toEqual(span('⌁ ', 'comment'))
   // `Max 20x │ 5h:23%` is 16 cells, and the glyph takes two more.
-  expect(composeLine(chips, new Set(['usage_account']), 17, USAGE_DROP, USAGE_GLYPH).map(chip => chip.name))
-    .toEqual(['usage_session'])
+  expect(composeLine(chips, line, 17).map(chip => chip.name)).toEqual(['usage_session'])
 })
 
 test('a usage line that is too wide keeps its failure chip', () => {
@@ -183,11 +185,11 @@ test('a usage line that is too wide keeps its failure chip', () => {
 
   // `5h:23% │ usage:503` is 18 cells, and the glyph takes two more. The glyph and `usage:503` alone take 11, so at 5
   // cells the chip stays only where the drop order never names it.
-  expect(composeLine(chips, new Set(), 5, USAGE_DROP, USAGE_GLYPH).map(chip => chip.name)).toEqual(['usage_error'])
+  expect(composeLine(chips, USAGE_LINE, 5).map(chip => chip.name)).toEqual(['usage_error'])
 })
 
 test('a budget below zero draws nothing', () => {
-  expect(composeLine(usageChips(MAX, 0), new Set(), 1, USAGE_DROP, USAGE_GLYPH)).toEqual([])
+  expect(composeLine(usageChips(MAX, 0), USAGE_LINE, 1)).toEqual([])
 })
 
 test('the account chip holds 32 characters and no control character', () => {

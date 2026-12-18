@@ -1,6 +1,8 @@
 import type { Layout, LineLayout } from '../types/index.d.ts'
 import { object } from './json.ts'
 
+export const LAYOUT_KEY = 'layout'
+
 const ROW: LineLayout = {
   chips: ['name', 'type', 'branch', 'cwd', 'status', 'activity', 'context_tokens', 'elapsed', 'model', 'effort'],
   drop: ['type', 'activity', 'branch', 'cwd', 'elapsed', 'effort', 'model', 'context_tokens', 'status'],
@@ -30,6 +32,7 @@ export const DEFAULT_LAYOUT: Layout = {
         chips: [
           'usage_account', 'usage_plan', 'usage_session', 'usage_week', 'usage_fable', 'usage_spend', 'usage_error',
         ],
+        // `usage_error` is the one sign of a route that fails with no fetched answer, so the order leaves it out.
         drop: ['usage_plan', 'usage_account', 'usage_spend', 'usage_fable', 'usage_week', 'usage_session'],
         glyph: '⌁',
         hidden: [],

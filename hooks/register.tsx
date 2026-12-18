@@ -10,11 +10,12 @@ import { configPath, hasColor, hasTerminalLinks, homeDir, isCustomEndpoint } fro
 import { dropMeasured, usageRound } from './fetch.ts'
 import { parseRemote } from './git.ts'
 import { time } from './json.ts'
+import { LAYOUT_KEY, toLayout } from './layout.ts'
 import { cacheLifetime } from './lines.ts'
 import type { Options } from './options.ts'
 import { readOptions } from './options.ts'
 import { renderAgentRow } from './row.ts'
-import { EMPTY_SESSION, UNREAD_ENV, updateSession, writeEnv, writeNow } from './state.ts'
+import { EMPTY_SESSION, UNREAD_ENV, updateSession, writeEnv, writeLayout, writeNow } from './state.ts'
 import { readSeed } from './transcript.ts'
 
 const TICK_MS = 10000
@@ -124,6 +125,12 @@ async function tick($: EngineInterface): Promise<void> {
   await $.clock.now().then(time => writeNow($, time)).catch(() => undefined)
 }
 
+// A read that the store refuses rejects to the caller, so the state keeps its layout. Read as a missing value, the
+// refusal would give the default layout, which shows the account chip that the held layout may hide.
+async function loadLayout($: EngineInterface): Promise<void> {
+  await writeLayout($, toLayout(await $.store.get(LAYOUT_KEY)))
+}
+
 // The origin's address can carry a user and a token, and each installed mod reads the state. The address ends here,
 // and the link parsed from it is what the reads and the state carry.
 async function readRemote($: EngineInterface): Promise<RemoteLink | null> {
@@ -154,6 +161,7 @@ function startTick($: EngineInterface, options: Options, env: EnvFacts): void {
   try {
     $.clock.every(TICK_MS, () => {
       void tick($)
+      void loadLayout($).catch(() => undefined)
       void readSessionPlace($, options.gitTimeoutMs).catch(() => undefined)
       void usageRound($, options, env).catch(() => undefined)
       startAgentRead($, options)
@@ -167,6 +175,9 @@ function startTick($: EngineInterface, options: Options, env: EnvFacts): void {
 // write here can fail.
 async function startWork($: EngineInterface, options: Options): Promise<void> {
   const orderedIn = conversation
+  // The layout can hide `usage_account`, and the first usage round starts after the environment read, so this read ends
+  // before a usage answer can draw.
+  await loadLayout($).catch(() => undefined)
   // A session whose environment cannot be read may be behind a gateway. The unread facts name a custom endpoint, so
   // the rounds ask nothing, and the timer, the place read and the fill still start.
   const env = await readEnvironment($).catch(() => UNREAD_ENV)
