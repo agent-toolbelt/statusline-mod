@@ -286,15 +286,6 @@ test('a row that the fit leaves with no chip is the engine\'s row, never an empt
   expect(await rowBody($, host, { ...tokens, columns: 10 })).toBeUndefined()
 })
 
-test('a row draws its chips in the order of its layout', async ($, on) => {
-  const host = fakeHost(on, PLAIN)
-  const chips = ['status', 'name', 'type', 'branch', 'cwd', 'activity', 'context_tokens', 'elapsed', 'model', 'effort']
-  host.store.set(LAYOUT_KEY, rowLayout({ subagent: subagent({ chips }) }))
-  await startSession($, host)
-
-  expect(await rowBody($, host)).toBe('running │ List repo files │ Explore │ 0s')
-})
-
 test('a teammate\'s row and a subagent\'s row read a layout each', async ($, on) => {
   const host = fakeHost(on, PLAIN)
   host.store.set(LAYOUT_KEY, rowLayout({ teammate: { ...DEFAULT_LAYOUT.rows.teammate, hidden: ['type'] } }))

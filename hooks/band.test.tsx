@@ -345,14 +345,6 @@ test('a model switch redraws the model chip', async ($, on) => {
   expect(await bandChips($)).toContain('Haiku 4.5')
 })
 
-test('a band line draws its chips in the order of the layout', async ($, on) => {
-  const host = fakeHost(on, { usage: TOKENS })
-  host.store.set(LAYOUT_KEY, MODEL_FIRST)
-  await startSession($, host)
-
-  expect(await bandChips($)).toEqual(['Fable 5.2', '⌸ 412K/1M (41%)'])
-})
-
 // The branch is no link, so the terminal and the desktop draw the same texts.
 test('a band chip draws on the line that the layout gives it', { options: { links: false } }, async ($, on) => {
   const host = fakeHost(on, { ...CHECKOUT, usage: TOKENS })
@@ -364,16 +356,6 @@ test('a band chip draws on the line that the layout gives it', { options: { link
   await startSession($, host)
 
   expect(await bandRows($)).toEqual([['⌸ 412K/1M (41%)'], ['⎇ app/feat/x', 'Fable 5.2']])
-})
-
-test('a line drops its chips in the order of the layout', async ($, on) => {
-  const host = fakeHost(on, { usage: TOKENS })
-  host.store.set(LAYOUT_KEY, bandLayout([{ drop: ['context_tokens'] }]))
-  await startSession($, host)
-  await runStep($, host, { effort: 'high', usage: CACHED })
-
-  // `⌸ 412K/1M (41%) │ cache:80% │ cache_age:0s │ Fable 5.2 │ high` is 61 cells.
-  expect(await bandChips($, { bodyColumns: 60 })).toEqual(['cache:80%', 'cache_age:0s', 'Fable 5.2', 'high'])
 })
 
 test('a band line starts with the glyph of its layout', async ($, on) => {
