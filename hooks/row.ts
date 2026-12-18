@@ -21,6 +21,7 @@ function agentRow(props: RowProps): AgentRow {
     model: props.model ?? null,
     name: props.name ?? null,
     startTime: props.startTime,
+    status: props.status,
     tokenCount: props.tokenCount,
     type: props.type,
   }

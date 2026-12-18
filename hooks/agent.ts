@@ -1,3 +1,5 @@
+import type { AgentStatus } from 'claude-code'
+
 import type { AgentPlace, PlaceFacts } from '../types/index.d.ts'
 import { chipWidth, fitLine, lineWidth, takeCells } from './fit.ts'
 import { formatDuration, formatTokens } from './format.ts'
@@ -8,7 +10,7 @@ import { fillColor, joinChips, paintSgr, sanitize, span } from './palette.ts'
 export type AgentRow = {
   contextWindowSize: number | null; cwd: string; description: string; effort: string | null
   label: string; model: string | null; name: string | null; startTime: number
-  tokenCount: number; type: string
+  status: AgentStatus; tokenCount: number; type: string
 }
 
 type AgentLocation =
@@ -16,7 +18,7 @@ type AgentLocation =
   | { kind: 'cwd'; text: string }
   | null
 
-const AGENT_DROP: readonly string[] = ['branch', 'cwd', 'elapsed', 'effort', 'model', 'context_tokens']
+const AGENT_DROP: readonly string[] = ['branch', 'cwd', 'elapsed', 'effort', 'model', 'context_tokens', 'status']
 
 const FALLBACK_COLUMNS = 80
 const CONNECTOR_CELLS = 2
@@ -139,6 +141,7 @@ export function agentChips(row: AgentRow, location: AgentLocation, now: number):
     name === null ? null : { name: 'name', spans: [span(name, 'white')] },
     typeChip(row),
     locationChip(location),
+    { name: 'status', spans: [span(row.status, 'comment')] },
     activityChip(row, name),
     contextChip(row),
     elapsedChip(row, now),
@@ -169,8 +172,9 @@ function shrink(chips: readonly Chip[], name: string, budget: number, floor: num
 // activity is a sentence, which still reads after a cut, and each chip of the drop order is one value, which reads
 // only whole. So the row shortens the activity next and drops those chips after it. Under six cells the activity is a
 // stub, and it leaves. Where an agent works, its branch or its folder, tells less about the agent than its figures, so
-// the place heads the drop order. The name says which agent a row belongs to: it stays, and it is cut only once the
-// drop order is used up.
+// the place heads the drop order. The status shows in each state of the agent and reads only whole, so it ends the
+// drop order: each figure leaves before it, and it leaves before the name loses a cell. The name says which agent a
+// row belongs to: it stays, and it is cut only once the drop order is used up.
 export function fitAgentRow(chips: readonly Chip[], budget: number): Chip[] {
   const afterType = fitLine(chips, budget, ['type'])
   const fitted = fitLine(shrink(afterType, 'activity', budget, ACTIVITY_FLOOR, true), budget, AGENT_DROP)

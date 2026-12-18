@@ -20,13 +20,14 @@ function row(known: Partial<AgentRow>): AgentRow {
     model: null,
     name: null,
     startTime: NOW + 1000,
+    status: 'running',
     tokenCount: 0,
     type: '',
     ...known,
   }
 }
 
-// 113 cells wide, with a type of 7 and an activity of 40.
+// 123 cells wide, with a type of 7 and an activity of 40.
 const FULL = row({
   contextWindowSize: 200000,
   description: 'Find callers',
@@ -76,7 +77,7 @@ function place(known: Partial<AgentPlace>): AgentPlace {
   return { branch: 'feat/x', commonDir: '/w/app/.git', isOnDefaultBranch: false, repoName: 'app-tree', ...known }
 }
 
-// A row with no fact beside its type holds the type and the location alone.
+// A row with no fact beside its type and its status holds the type, the location and the status alone.
 function locationChips(cwd: string, agentPlace: AgentPlace | null | undefined): (string | undefined)[] {
   const agent = row({ cwd, type: 'Explore' })
   const chips = agentChips(agent, resolveLocation(agent, agentPlace, SESSION), NOW)
@@ -95,62 +96,72 @@ test('the description names a row with no name, and the type has a chip of its o
 
 test('an activity that repeats the name is absent', () => {
   const described = { description: 'List repo files' }
-  expect(names(agentChips(row({ ...described, label: 'List repo files' }), null, NOW))).toEqual(['name'])
+  expect(names(agentChips(row({ ...described, label: 'List repo files' }), null, NOW))).toEqual(['name', 'status'])
   expect(textOf(agentChips(row({ ...described, label: 'Reading main.ts' }), null, NOW), 'activity'))
     .toBe('Reading main.ts')
 })
 
 test('the type leaves before the activity loses a cell', () => {
   const chips = agentChips(FULL, null, NOW)
-  expect(agentBody(fitAgentRow(chips, 113), false)).toBe(
-    'Find callers │ Explore │ Reading the source tree and its callers. │ 82K/200K (41%) │ 23s │ claude-sonnet-5 │ high',
+  expect(agentBody(fitAgentRow(chips, 123), false)).toBe(
+    'Find callers │ Explore │ running │ Reading the source tree and its callers. │ ' +
+      '82K/200K (41%) │ 23s │ claude-sonnet-5 │ high',
   )
-  expect(agentBody(fitAgentRow(chips, 112), false))
-    .toBe('Find callers │ Reading the source tree and its callers. │ 82K/200K (41%) │ 23s │ claude-sonnet-5 │ high')
+  expect(agentBody(fitAgentRow(chips, 122), false)).toBe(
+    'Find callers │ running │ Reading the source tree and its callers. │ ' +
+      '82K/200K (41%) │ 23s │ claude-sonnet-5 │ high',
+  )
 })
 
 test('the activity shrinks before a metric drops, and leaves below six cells', () => {
   const chips = agentChips(FULL, null, NOW)
-  // 103 cells without the type.
-  const shrunk = fitAgentRow(chips, 93)
-  expect(names(shrunk)).toEqual(['name', 'activity', 'context_tokens', 'elapsed', 'model', 'effort'])
+  // 113 cells without the type.
+  const shrunk = fitAgentRow(chips, 103)
+  expect(names(shrunk)).toEqual(['name', 'status', 'activity', 'context_tokens', 'elapsed', 'model', 'effort'])
   expect(textOf(shrunk, 'activity')).toBe('Reading the source tree and i…')
-  expect(textOf(fitAgentRow(chips, 70), 'activity')).toBe('Readin…')
-  expect(names(fitAgentRow(chips, 69))).toEqual(['name', 'context_tokens', 'elapsed', 'model', 'effort'])
+  expect(textOf(fitAgentRow(chips, 80), 'activity')).toBe('Readin…')
+  expect(names(fitAgentRow(chips, 79))).toEqual(['name', 'status', 'context_tokens', 'elapsed', 'model', 'effort'])
 })
 
 test('a row with no activity drops its metrics in order', () => {
-  // 60 cells without the type and the activity.
-  expect(names(fitAgentRow(agentChips({ ...FULL, label: '' }, null, NOW), 59)))
-    .toEqual(['name', 'context_tokens', 'model', 'effort'])
+  // 70 cells without the type and the activity.
+  expect(names(fitAgentRow(agentChips({ ...FULL, label: '' }, null, NOW), 69)))
+    .toEqual(['name', 'status', 'context_tokens', 'model', 'effort'])
 })
 
 test('the folder leaves before a metric drops', () => {
-  // 71 cells without the type and the activity.
+  // 81 cells without the type and the activity.
   const chips = agentChips({ ...FULL, label: '' }, { kind: 'cwd', text: 'folder' }, NOW)
 
-  expect(names(fitAgentRow(chips, 70))).toEqual(['name', 'context_tokens', 'elapsed', 'model', 'effort'])
+  expect(names(fitAgentRow(chips, 80))).toEqual(['name', 'status', 'context_tokens', 'elapsed', 'model', 'effort'])
 })
 
 test('the branch leaves before a metric drops', () => {
-  // 77 cells without the type and the activity.
+  // 87 cells without the type and the activity.
   const chips = agentChips(
     { ...FULL, label: '' }, { branch: 'fix-1', isOnDefaultBranch: false, kind: 'branch', repo: 'myrepo' }, NOW,
   )
 
-  expect(names(fitAgentRow(chips, 76))).toEqual(['name', 'context_tokens', 'elapsed', 'model', 'effort'])
+  expect(names(fitAgentRow(chips, 86))).toEqual(['name', 'status', 'context_tokens', 'elapsed', 'model', 'effort'])
+})
+
+test('the status leaves behind each figure and before the name is cut', () => {
+  const chips = agentChips(FULL, null, NOW)
+
+  expect(agentBody(fitAgentRow(chips, 22), false)).toBe('Find callers │ running')
+  expect(agentBody(fitAgentRow(chips, 21), false)).toBe('Find callers')
 })
 
 test('an agent in the session\'s place shows no location', () => {
-  expect(locationChips('/w/app', place({ branch: 'feat/y' }))).toEqual([])
-  expect(locationChips('/w/app-tree', place({}))).toEqual([])
-  expect(locationChips('/w/app-tree', place({ branch: 'feat/y' }))).toEqual(['⎇ app/feat/y'])
-  expect(locationChips('/w/folder', null)).toEqual(['⌂ folder'])
-  expect(locationChips('/w/folder', undefined)).toEqual([])
+  expect(locationChips('/w/app', place({ branch: 'feat/y' }))).toEqual(['running'])
+  expect(locationChips('/w/app-tree', place({}))).toEqual(['running'])
+  expect(locationChips('/w/app-tree', place({ branch: 'feat/y' }))).toEqual(['⎇ app/feat/y', 'running'])
+  expect(locationChips('/w/folder', null)).toEqual(['⌂ folder', 'running'])
+  expect(locationChips('/w/folder', undefined)).toEqual(['running'])
 })
 
 test('a folder chip names the last part of a Windows path', () => {
-  expect(locationChips('C:\\work\\jobs', null)).toEqual(['⌂ jobs'])
+  expect(locationChips('C:\\work\\jobs', null)).toEqual(['⌂ jobs', 'running'])
 })
 
 test('a token count above the window is held, and no window hides the chip', () => {
@@ -202,7 +213,7 @@ test('a row stays the engine\'s with the agent rows off', { options: { agent_row
 })
 
 test('a row that the fit leaves with no chip is the engine\'s row, never an empty body',
-  { options: { hidden_agent_chips: 'activity,branch,cwd,effort,elapsed,model,name,type' } }, async ($, on) => {
+  { options: { hidden_agent_chips: 'activity,branch,cwd,effort,elapsed,model,name,status,type' } }, async ($, on) => {
     const host = fakeHost(on, PLAIN)
     await startSession($, host)
     const tokens = { contextWindowSize: 200000, tokenCount: 9000 }
@@ -298,7 +309,7 @@ test('a read that finds the same agents writes no agents', async ($, on) => {
   expect(writes).toBe(1)
 })
 
-test('a nested row is fit to its level in the agent list', { options: { hidden_agent_chips: 'elapsed,type' } },
+test('a nested row is fit to its level in the agent list', { options: { hidden_agent_chips: 'elapsed,status,type' } },
   async ($, on) => {
     const host = fakeHost(on, {
       ...ELSEWHERE,

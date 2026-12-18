@@ -98,6 +98,7 @@ const agent = {
   model: 'claude-sonnet-5-5',
   name: null,
   startTime: NOW - 65000,
+  status: 'running',
   tokenCount: 10000,
   type: 'Explore',
 }
