@@ -122,7 +122,7 @@ From a line that is too wide the mod drops `usage_plan`, then `usage_account`, `
 | `type` | `Explore` | The agent's type |
 | `branch` | `⎇ app/fix/login` | The repository and the branch of the agent's directory |
 | `cwd` | `⌂ folder` | The folder of the agent's directory, outside a git repository |
-| `status` | `running` | The agent's status |
+| `status` | `running` | The agent's status as the client reports it: `running`, `idle` or `waiting` |
 | `activity` | `Read files` | The agent's latest progress summary, else the description of its task |
 | `context_tokens` | `10K/1M (1%)` | The tokens in the agent's context, the size of its window and the share in use |
 | `elapsed` | `1m05s` | The time since the agent started |
