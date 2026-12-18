@@ -35,7 +35,7 @@ export const UNREAD_ENV: EnvFacts = {
 // What the band and the rows read before a read of the stored layout has landed: before the start's read, or after one
 // that the store refused. A person can hide the account chip to keep the email off the screen, so the chip stays
 // hidden until a layout that a read gave shows it.
-export const UNREAD_LAYOUT: Layout = {
+const UNREAD_LAYOUT: Layout = {
   ...DEFAULT_LAYOUT,
   band: {
     ...DEFAULT_LAYOUT.band,
