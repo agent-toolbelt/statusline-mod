@@ -20,18 +20,6 @@
       "description": "Milliseconds that one git call may take. A value of zero or less reads as 500.",
       "default": 500
     },
-    "hidden_agent_chips": {
-      "type": "string",
-      "title": "Hidden agent row chips",
-      "description": "Chip names of the agent rows to hide, separated by commas.",
-      "default": ""
-    },
-    "hidden_chips": {
-      "type": "string",
-      "title": "Hidden chips",
-      "description": "Chip names of the status line to hide, separated by commas.",
-      "default": ""
-    },
     "links": {
       "type": "boolean",
       "title": "Branch link",

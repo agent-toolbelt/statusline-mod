@@ -185,7 +185,7 @@ function bandLines() {
 
 function agentLines() {
   const location = resolveLocation(agent, agentPlace, place)
-  const chips = fitAgentRow(agentChips(agent, location, NOW), rowBudget(ROW_COLUMNS, 0))
+  const chips = fitAgentRow(agentChips(agent, location, NOW), DEFAULT_LAYOUT.rows.subagent, rowBudget(ROW_COLUMNS, 0))
 
   return [sgrRuns(agentBody(chips, true))]
 }

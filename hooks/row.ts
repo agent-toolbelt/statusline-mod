@@ -3,7 +3,7 @@ import type { EngineInterface, MatchedHook } from 'claude-code'
 import type { AgentRow } from './agent.ts'
 import { agentBody, agentChips, fitAgentRow, resolveLocation, rowBudget } from './agent.ts'
 import type { Options } from './options.ts'
-import { readAgents, readEnv, readPlace } from './state.ts'
+import { readAgents, readEnv, readLayout, readPlace } from './state.ts'
 
 type RowHook = MatchedHook<'ui.render', { readonly component: 'AgentRow' }>
 type RowProps = Parameters<RowHook>[1]['props']
@@ -36,13 +36,16 @@ export async function renderAgentRow(
   if (!options.hasAgentRows) {
     return next(e)
   }
-  const [agents, place, env, now] = await Promise.all([readAgents($), readPlace($), readEnv($), $.clock.now()])
+  const [agents, place, env, layout, now] = await Promise.all([
+    readAgents($), readPlace($), readEnv($), readLayout($), $.clock.now(),
+  ])
   const row = agentRow(props)
   // A row with a parent sits one level down at least, also before a read of the list holds it.
   const level = props.parentId === undefined ? 0 : agents.levels[props.id] ?? 1
   const location = resolveLocation(row, agents.places[props.cwd], place)
-  const shown = agentChips(row, location, now).filter(chip => !options.hiddenAgentChips.has(chip.name))
-  const body = agentBody(fitAgentRow(shown, rowBudget(props.columns, level)), env.hasColor)
+  const line = props.kind === 'in_process_teammate' ? layout.rows.teammate : layout.rows.subagent
+  const chips = fitAgentRow(agentChips(row, location, now), line, rowBudget(props.columns, level))
+  const body = agentBody(chips, env.hasColor)
 
   // An empty body hides the row, so a row with nothing to show keeps the engine's.
   return body === '' ? next(e) : next({ ...e, props: { ...props, body } })

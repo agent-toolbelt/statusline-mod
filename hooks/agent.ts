@@ -1,9 +1,9 @@
 import type { AgentStatus } from 'claude-code'
 
-import type { AgentPlace, PlaceFacts } from '../types/index.d.ts'
-import { chipWidth, fitLine, lineWidth, takeCells } from './fit.ts'
+import type { AgentPlace, LineLayout, PlaceFacts } from '../types/index.d.ts'
+import { cellWidth, chipWidth, lineWidth, takeCells } from './fit.ts'
 import { formatDuration, formatTokens } from './format.ts'
-import { branchChip, effortChip, ratioSpans } from './lines.ts'
+import { branchChip, effortChip, layoutChips, lineGlyph, ratioSpans, withLineGlyph } from './lines.ts'
 import type { Chip } from './palette.ts'
 import { fillColor, joinChips, paintSgr, sanitize, span } from './palette.ts'
 
@@ -17,8 +17,6 @@ type AgentLocation =
   | { branch: string; isOnDefaultBranch: boolean; kind: 'branch'; repo: string }
   | { kind: 'cwd'; text: string }
   | null
-
-const AGENT_DROP: readonly string[] = ['branch', 'cwd', 'elapsed', 'effort', 'model', 'context_tokens', 'status']
 
 const FALLBACK_COLUMNS = 80
 const CONNECTOR_CELLS = 2
@@ -168,18 +166,22 @@ function shrink(chips: readonly Chip[], name: string, budget: number, floor: num
   return chips.map(one => (one === chip ? cut : one))
 }
 
-// Many agents of a session share one type, so the type tells a row apart least and is the first chip to leave. The
-// activity is a sentence, which still reads after a cut, and each chip of the drop order is one value, which reads
-// only whole. So the row shortens the activity next and drops those chips after it. Under six cells the activity is a
-// stub, and it leaves. Where an agent works, its branch or its folder, tells less about the agent than its figures, so
-// the place heads the drop order. The status shows in each state of the agent and reads only whole, so it ends the
-// drop order: each figure leaves before it, and it leaves before the name loses a cell. The name says which agent a
-// row belongs to: it stays, and it is cut only once the drop order is used up.
-export function fitAgentRow(chips: readonly Chip[], budget: number): Chip[] {
-  const afterType = fitLine(chips, budget, ['type'])
-  const fitted = fitLine(shrink(afterType, 'activity', budget, ACTIVITY_FLOOR, true), budget, AGENT_DROP)
-
-  return shrink(fitted, 'name', budget, NAME_FLOOR, false)
+// The activity is a sentence, which still reads after a cut, so it is cut short at its turn. Under six cells it is a
+// stub, and it leaves. Each other chip is one value, which reads only whole, so it leaves at its turn. The name says
+// which agent a row belongs to: it stays, and it is cut only once the order of drops is used up.
+export function fitAgentRow(chips: readonly Chip[], line: LineLayout, budget: number): Chip[] {
+  const glyph = lineGlyph(line)
+  const width = glyph === null ? budget : budget - cellWidth(glyph.text)
+  let fitted = layoutChips(chips, line)
+  for (const name of line.drop) {
+    if (lineWidth(fitted) <= width) {
+      break
+    }
+    fitted = name === 'activity'
+      ? shrink(fitted, name, width, ACTIVITY_FLOOR, true)
+      : fitted.filter(chip => chip.name !== name)
+  }
+  return withLineGlyph(shrink(fitted, 'name', width, NAME_FLOOR, false), glyph)
 }
 
 export function agentBody(chips: readonly Chip[], hasColor: boolean): string {
