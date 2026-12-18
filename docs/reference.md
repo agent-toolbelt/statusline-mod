@@ -1,8 +1,8 @@
 # Reference
 
 This document holds the details of `claude-statusline-mod` that the [README](../README.md) leaves out: the chips of each
-line, what the mod reads and sends, and its limitations. It calls Claude Code the client, and it names options that the
-README lists under [Configuration](../README.md#configuration).
+line, the layout of the chips, what the mod reads and sends, and its limitations. It calls Claude Code the client, and
+it names options that the README lists under [Configuration](../README.md#configuration).
 
 The mod draws a status line in the band above the prompt, and it fills the row of each subagent and each teammate in the
 client's agent list. Both are made of chips. A chip is a short colored text for one fact, such as `cache:97%` for the
@@ -11,12 +11,12 @@ line that has no chip.
 
 ## Chips
 
-A `│` in the comment color, with a space on each side, separates the chips of a line. Each table lists its chips from
-left to right.
+A `│` in the comment color, with a space on each side, separates the chips of a line. Each table lists the chips that
+the default layout puts on its line, from left to right in the order and with the glyphs of that layout.
 
 The client gives the band a width in terminal cells. The mod adds up the cells of a line's chips and separators, and
 while the sum is above that width it drops one chip after the other. The section of each line ends with the order of the
-drops.
+drops that the default layout gives.
 
 ### Line 1, the session
 
@@ -40,7 +40,8 @@ color at two marks, which the README lists under [First line](../README.md#first
 The client gives a mod the model's id alone, so the chip shows a label made from the id: `claude-fable-5-2` reads
 `Fable 5.2`, and `claude-haiku-4-5-20251001` reads `Haiku 4.5`. The mod shows an id of a different form as it is.
 
-From a line that is too wide the mod drops `cache`, then `cache_age`, then `effort`. `context_tokens` and `model` stay.
+The default layout gives the order of the drops: from a line that is too wide the mod drops `cache`, then `cache_age`,
+then `effort`. `context_tokens` and `model` stay.
 
 ### Line 2, the place
 
@@ -70,12 +71,13 @@ rebase that stopped on a conflict therefore reads `conflict`, and so does a stas
 A session's directory can be deleted while the session runs. The mod then draws one chip on the line, in red: the
 repository and the branch from the last read of that directory, or the path where it has no such read.
 
-From a line that is too wide the mod drops `git_worktree`, then `git_stash`, `git_sync`, `git_state` and `git_files`.
-`cwd` and `branch` stay.
+The default layout gives the order of the drops: from a line that is too wide the mod drops `git_worktree`, then
+`git_stash`, `git_sync`, `git_state` and `git_files`. `cwd` and `branch` stay.
 
 ### Line 3, the usage limits
 
-The mod draws this line with the option `usage_line` on. The line starts with the glyph `⌁`.
+The mod draws the usage chips with the option `usage_line` on, on whichever line they stand. The default layout starts
+their line with the glyph `⌁`.
 
 | Chip | Example | Shows |
 | --- | --- | --- |
@@ -108,11 +110,11 @@ the request, `usage:` or `profile:`, and then the HTTP status of its last failed
 a body that the mod cannot use reads `usage:200` or `profile:200`. It reads `usage:failed` or `profile:failed` where the
 client refused the request or no answer came. Where both requests fail in this way, the chip shows the usage request.
 While the mod holds a good answer of a request, it draws no chip for it. The line then keeps what that answer gave
-through the failures, and a fetched figure turns to the comment color once its fetch is too old. The mod keeps
-`usage_error` on a line that is too wide.
+through the failures, and a fetched figure turns to the comment color once its fetch is too old. The default layout
+leaves `usage_error` out of its order of drops, so the mod keeps the chip on a line that is too wide.
 
-From a line that is too wide the mod drops `usage_plan`, then `usage_account`, `usage_spend`, `usage_fable`,
-`usage_week` and `usage_session`.
+The default layout gives the order of the drops: from a line that is too wide the mod drops `usage_plan`, then
+`usage_account`, `usage_spend`, `usage_fable`, `usage_week` and `usage_session`.
 
 ### The agent rows
 
@@ -146,7 +148,10 @@ or, as a background subagent, on a call of `Agent`.
 writes no summary while the variable `CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES` is set. The mod hides `activity`
 when it repeats the name, so the row of an agent with no name shows the description once.
 
-While a row is wider than the width that the client gives for it, the mod takes these steps in order:
+The rows of subagents and the rows of teammates have a layout each. While a row is wider than the width that the client
+gives for it, the mod follows the order of the drops of the row's layout: at the turn of `activity` it cuts the chip
+short or takes it out, at the turn of each other chip it takes the chip out, and once the order is used up it cuts
+`name` short. The steps below are those of the default layout, in order:
 
 1. It takes out `type`.
 2. It cuts `activity` short and ends it with `…`, or takes it out when fewer than 6 of its cells would stay.
@@ -155,6 +160,110 @@ While a row is wider than the width that the client gives for it, the mod takes 
 
 The mod draws the rows of subagents and teammates. Each row stays the client's own while `agent_rows` is off. Where the
 client's settings already draw a row, the mod's row takes the place of that drawing.
+
+## The layout
+
+A layout decides where the chips of the band and of the agent rows stand. It holds five lines: the three lines of the
+band from the top in `band.lines`, the row of a subagent in `rows.subagent` and the row of a teammate in
+`rows.teammate`. Each line has four members:
+
+| Member | Holds |
+| --- | --- |
+| `chips` | The chips of the line by name, in their order from left to right |
+| `drop` | The order of the drops, from the chip that a line that is too wide takes out first. A chip of the line that `drop` does not name never drops |
+| `glyph` | The glyph at the start of the line, or an empty text for none |
+| `hidden` | The chips of the line that the mod does not draw |
+
+The layout has two pools of chips: the chips of the band, which the tables of the three lines above list, and the chips
+of the rows, which the table of the agent rows lists. A chip of the band stands on the line of the band whose `chips`
+names it, so it can stand on any of the three lines. Each pool has a map of chip glyphs, `band.glyphs` and
+`rows.glyphs`, which gives a chip its glyph by the chip's name. The rows of subagents and of teammates share theirs.
+
+The plugin's store, a JSON file under the client's configuration directory, holds the layout under the key `layout`. One
+layout thus holds for each session and each project of that directory. The mod reads the key and writes nothing to it.
+While the key holds no layout, the mod draws the default layout:
+
+```json
+{
+  "band": {
+    "glyphs": { "branch": "⎇", "context_tokens": "⌸", "cwd": "⌂" },
+    "lines": [
+      {
+        "chips": ["context_tokens", "cache", "cache_age", "model", "effort"],
+        "drop": ["cache", "cache_age", "effort"],
+        "glyph": "",
+        "hidden": []
+      },
+      {
+        "chips": ["cwd", "branch", "git_files", "git_stash", "git_sync", "git_state", "git_worktree"],
+        "drop": ["git_worktree", "git_stash", "git_sync", "git_state", "git_files"],
+        "glyph": "",
+        "hidden": []
+      },
+      {
+        "chips": [
+          "usage_account", "usage_plan", "usage_session", "usage_week", "usage_fable", "usage_spend", "usage_error"
+        ],
+        "drop": ["usage_plan", "usage_account", "usage_spend", "usage_fable", "usage_week", "usage_session"],
+        "glyph": "⌁",
+        "hidden": []
+      }
+    ]
+  },
+  "rows": {
+    "glyphs": { "branch": "⎇", "cwd": "⌂" },
+    "subagent": {
+      "chips": ["name", "type", "branch", "cwd", "status", "activity", "context_tokens", "elapsed", "model", "effort"],
+      "drop": ["type", "activity", "branch", "cwd", "elapsed", "effort", "model", "context_tokens", "status"],
+      "glyph": "",
+      "hidden": []
+    },
+    "teammate": {
+      "chips": ["name", "type", "branch", "cwd", "status", "activity", "context_tokens", "elapsed", "model", "effort"],
+      "drop": ["type", "activity", "branch", "cwd", "elapsed", "effort", "model", "context_tokens", "status"],
+      "glyph": "",
+      "hidden": []
+    }
+  }
+}
+```
+
+The mod reads a stored value with four rules:
+
+**A value of another shape.** A value that has not the shape of the default layout reads as the default layout. The
+shape is three lines in `band.lines`, a line in `rows.subagent` and in `rows.teammate`, a text as each value of
+`band.glyphs` and of `rows.glyphs`, and in each line a list of texts in `chips`, `drop` and `hidden` and a text in
+`glyph`. The mod fills in no missing member, so a value that lacks one draws the default layout whole.
+
+**A chip that the layout does not name.** A chip of the band that no line of the band names stands at the end of its
+line in the default layout, and a chip of the rows that a row does not name stands at the end of that row. Such a chip
+is hidden and comes first in `drop`. It thus moves no chip that the layout names, and once it is shown, a line that is
+too wide drops it before the others.
+
+**The glyphs.** The mod takes the control characters, the direction marks and the line separators out of each glyph, as
+it does for the text of a chip, and cuts the glyph to four cells. A chip that the map of its pool does not name takes
+its glyph of the default layout, and an empty glyph in the map draws none.
+
+**The name of a row.** The mod takes `name` out of `drop` of each row, because the name says which agent a row belongs
+to. A row cuts its name short once its order of drops is used up, and keeps 1 cell of the name at least.
+
+The mod puts one space between a glyph and what follows it, and an empty glyph draws nothing, its space included. The
+glyph of a chip stands in front of the chip's text and is part of the chip: it moves, hides and drops with the chip, and
+its cells count when the mod fits the line. On `branch` and on `cwd` the glyph takes the color and the link of the
+chip's first part, and on each other chip the comment color. The glyph of a line stands in the comment color in front
+of the first chip that the line keeps, whichever chips hide or drop, and the mod fits the line's chips to the width less
+the cells of that glyph and its space. In a row the line glyph starts the body, behind the client's bullet. A line or a
+row that keeps no chip draws no glyph either.
+
+Where the mod cuts `activity` or `name` short, the glyph of the chip stays whole and the cut shortens the text behind
+it. What is left takes the color of the first part of that text, and the floors of 6 cells and of 1 cell count that
+text alone.
+
+The mod reads the key at the start of a session, before the first usage round, and then each 10 seconds. A session thus
+draws, within 10 seconds, a layout that another session or a person stored. Where the store refuses a read, the session
+keeps the layout that it draws until a later read lands. Before its first read lands, a session draws the default
+layout with `usage_account` hidden, so the account email stays off the screen from the start of a session whose stored
+layout hides it.
 
 ## What the mod reads and sends
 
@@ -168,6 +277,7 @@ The mod sends nothing over the network. It reads:
   `CLAUDE_CONFIG_DIR`, `FORCE_COLOR`, `FORCE_HYPERLINK`, `HOME`, `NO_COLOR`, `TERM_PROGRAM` and `USERPROFILE`
 - The git state of the session's directory and of each agent's directory, through `git` and the files of the git
   directory
+- The layout in the plugin's store, at the start of the session and each 10 seconds, as "The layout" describes
 - The session's facts that the client gives a mod: the agent list, the context figures, the directory, the model, the
   `origin` remote and the rate limit windows
 
@@ -313,8 +423,8 @@ store: the profile names no organization, or the profile route has named no acco
 - `usage_line` is off.
 
 With `usage_line` off or the interval at zero the mod runs no usage round: it asks for no handle, reads neither the
-config file nor the store, and empties the usage figures in its state. A record in the store stays, because a second
-session may still use it.
+config file nor the usage record in the store, and empties the usage figures in its state. A record in the store stays,
+because a second session may still use it.
 
 On Bedrock, on Vertex and at an `ANTHROPIC_BASE_URL` other than the two addresses above, a round ends before the mod
 asks for the handle, and the mod empties the usage figures in its state. The same holds where the mod cannot read one of
@@ -322,7 +432,7 @@ the three variables that it reads the endpoint from. The state outlives a reload
 plan and no fetched figure of an earlier login in it. With an API key or with no handle a round ends right after the mod
 has asked for the handle. The mod then keeps the kind of the credential in its state and drops the email, the plan and
 the figures of a subscription login that the session had before, together with the two windows that the client measured
-for that login. In these cases the mod reads neither the config file nor the store.
+for that login. In these cases the mod reads neither the config file nor the usage record in the store.
 
 While `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set, a round on a subscription login runs in full: the mod reads the
 two ids from the config file and asks for its requests, and the client refuses each request that carries the handle. A

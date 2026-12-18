@@ -113,7 +113,8 @@ A fetched figure keeps its fill color while its fetch is no older than 120 secon
 those are longer. After that the mod draws the figure in the comment color. A window leaves the line at its reset time,
 and the spend at the start of the next month.
 
-The account chip puts your email on screen. `usage_account` in `hidden_chips` hides it.
+The account chip puts your email on screen. A layout hides it with the name `usage_account` in `hidden` of the chip's
+line.
 
 The [reference](docs/reference.md#what-the-mod-reads-and-sends) holds the full rules: what the mod reads, sends and
 stores with the line on, how it follows a switch of the login, and when no request leaves.
@@ -127,22 +128,16 @@ The options are the plugin's settings in Claude Code. Change them in `/config` o
 | --- | --- | --- | --- |
 | `agent_rows` | boolean | `true` | Draw a status row for each running agent in the agent list. |
 | `git_timeout_ms` | number | `500` | Milliseconds that one git call may take. A value of zero or less reads as 500. |
-| `hidden_agent_chips` | string | empty | Chip names of the agent rows to hide, separated by commas. |
-| `hidden_chips` | string | empty | Chip names of the status line to hide, separated by commas. |
 | `links` | boolean | `true` | Make the branch chip a link to the repository's web page. |
 | `usage_fetch_interval_seconds` | number | `60` | Seconds between two fetches of the usage limits. Zero stops them. |
 | `usage_line` | boolean | `false` | Draw a third line with the usage limits of the subscription. |
 
-`hidden_chips` hides chips of the status line by name: `context_tokens`, `cache`, `cache_age`, `model`, `effort`, `cwd`,
-`branch`, `git_files`, `git_stash`, `git_sync`, `git_state`, `git_worktree`, `usage_account`, `usage_plan`,
-`usage_session`, `usage_week`, `usage_fable`, `usage_spend`, `usage_error`.
-
-`hidden_agent_chips` does the same for the agent rows: `name`, `type`, `branch`, `cwd`, `status`, `activity`,
-`context_tokens`, `elapsed`, `model`, `effort`.
-
-Both lists name the chips from left to right. The mod ignores a name that is no chip, and the spaces around a name. It
-removes a hidden chip before it fits the line to its width. The [reference](docs/reference.md#chips) has an example of
-each chip and says what it shows.
+A layout decides, for each line of the status line and for the rows of subagents and of teammates, the order of the
+chips, the hidden chips, the glyphs and the order in which a line that is too wide drops its chips. The plugin's store,
+a JSON file under Claude Code's configuration directory, holds the layout, and the mod draws its default layout while
+the store holds none. This page describes the default layout. The reference prints it under
+[The layout](docs/reference.md#the-layout) with the rules of a layout, and under [Chips](docs/reference.md#chips) it has
+an example of each chip and says what it shows.
 
 The mod works on a timer of 10 seconds, so a `usage_fetch_interval_seconds` below 10 gives one fetch each 10 seconds.
 
@@ -154,7 +149,8 @@ a machine or a repository where `git` is slow.
 
 The mod draws each chip from one fixed 24-bit palette, so a color means the same thing wherever it appears. Labels,
 separators and values that need no attention stay in the muted comment tone. A chip takes a saturated color only where
-its value carries information.
+its value carries information. A glyph takes the comment color, apart from the glyph of `branch` and of `cwd`, which
+takes the color of the chip's first part.
 
 | Name | Hex | Role |
 | --- | --- | --- |
@@ -255,6 +251,7 @@ empty.
 [`docs/reference.md`](docs/reference.md) holds the details that this page leaves out:
 
 - An example of each chip, what it shows, and the order in which a line that is too wide drops its chips
+- The layout: what it holds, the default layout, and how the mod reads it from the plugin's store
 - The limits of the mod, among them those of the agent rows, the git reads and the links
 - What the mod reads, sends and stores, with the default options and with the usage line on
 
