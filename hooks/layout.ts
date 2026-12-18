@@ -1,6 +1,6 @@
 import type { Layout, LineLayout } from '../types/index.d.ts'
 import { takeCells } from './fit.ts'
-import { object } from './json.ts'
+import { object, text } from './json.ts'
 import { sanitize } from './palette.ts'
 
 export const LAYOUT_KEY = 'layout'
@@ -69,10 +69,10 @@ function lineLayout(value: unknown): LineLayout | null {
   const raw = object(value)
   const chips = strings(raw?.['chips'])
   const drop = strings(raw?.['drop'])
-  const glyph = raw?.['glyph']
+  const glyph = text(raw?.['glyph'])
   const hidden = strings(raw?.['hidden'])
 
-  return chips === null || drop === null || typeof glyph !== 'string' || hidden === null
+  return chips === null || drop === null || glyph === null || hidden === null
     ? null
     : { chips, drop, glyph, hidden }
 }

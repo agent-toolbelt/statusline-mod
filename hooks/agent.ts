@@ -2,10 +2,10 @@ import type { AgentStatus } from 'claude-code'
 
 import type { AgentPlace, LineLayout, PlaceFacts } from '../types/index.d.ts'
 import { cellWidth, lineWidth, takeCells } from './fit.ts'
-import { formatDuration, formatTokens } from './format.ts'
-import { branchChip, effortChip, layoutChips, lineGlyph, ratioSpans, withLineGlyph } from './lines.ts'
+import { formatDuration } from './format.ts'
+import { branchChip, composeLine, contextTokensChip, effortChip, withGlyph } from './lines.ts'
 import type { Chip } from './palette.ts'
-import { fillColor, joinChips, paintSgr, sanitize, span } from './palette.ts'
+import { joinChips, paintSgr, sanitize, span } from './palette.ts'
 
 export type AgentRow = {
   contextWindowSize: number | null; cwd: string; description: string; effort: string | null
@@ -112,10 +112,7 @@ function contextChip(row: AgentRow): Chip | null {
   const used = Math.min(Math.max(row.tokenCount, 0), size)
   const share = (used * 100) / size
 
-  return {
-    name: 'context_tokens',
-    spans: ratioSpans(formatTokens(used), formatTokens(size), `${Math.round(share)}%`, 'blue', fillColor(share)),
-  }
+  return contextTokensChip(used, size, share)
 }
 
 function elapsedChip(row: AgentRow, now: number): Chip | null {
@@ -148,30 +145,26 @@ export function agentChips(row: AgentRow, location: AgentLocation, now: number):
   ].filter(chip => chip !== null)
 }
 
-// The cut gives up one cell more than the row is over, for its ellipsis. The cut chips, `activity` and `name`, are no
-// place chips, so a glyph of theirs is a part of its own, which stays whole in front of the cut. The text behind it is
-// cut as a whole, where the bounds of its parts are lost, so what is left takes the color of its first part. The floor
-// is the least of the text that still reads, so it counts the text alone.
+// The cut gives up one cell more than the row is over, for its ellipsis. A glyph stays whole, so the cut takes the
+// chip as `agentChips` built it and puts the glyph back on in front. Its text is cut as a whole, where the bounds of
+// its parts are lost, so what is left takes the color of its first part. The floor is the least of the text that still
+// reads, so it counts the text alone.
 function shrink(
-  chips: readonly Chip[], glyphs: Readonly<Record<string, string>>, name: string, budget: number, floor: number,
-  isDroppable: boolean,
+  fitted: readonly Chip[], chip: Chip | undefined, glyph: string, over: number, floor: number, isDroppable: boolean,
 ): Chip[] {
-  const over = lineWidth(chips) - budget
-  const chip = chips.find(one => one.name === name)
-  if (over <= 0 || chip === undefined) {
-    return [...chips]
+  const laid = fitted.find(one => one.name === chip?.name)
+  if (over <= 0 || chip === undefined || laid === undefined) {
+    return [...fitted]
   }
-  const glyph = (glyphs[name] ?? '') === '' ? [] : chip.spans.slice(0, 1)
-  const parts = chip.spans.slice(glyph.length)
-  const text = parts.map(part => part.text).join('')
+  const text = chip.spans.map(part => part.text).join('')
   const keep = cellWidth(text) - over - 1
   if (keep < floor && isDroppable) {
-    return chips.filter(one => one !== chip)
+    return fitted.filter(one => one !== laid)
   }
   const kept = takeCells(text, Math.max(keep, floor))
-  const cut = { name, spans: [...glyph, span(`${kept}…`, parts[0]?.color ?? undefined)] }
+  const cut = withGlyph({ name: chip.name, spans: [span(`${kept}…`, chip.spans[0]?.color ?? undefined)] }, glyph)
 
-  return chips.map(one => (one === chip ? cut : one))
+  return fitted.map(one => (one === laid ? cut : one))
 }
 
 // The activity is a sentence, which still reads after a cut, so it is cut short at its turn. Under six cells it is a
@@ -180,18 +173,20 @@ function shrink(
 export function fitAgentRow(
   chips: readonly Chip[], line: LineLayout, glyphs: Readonly<Record<string, string>>, budget: number,
 ): Chip[] {
-  const glyph = lineGlyph(line)
-  const width = glyph === null ? budget : budget - cellWidth(glyph.text)
-  let fitted = layoutChips(chips, line, glyphs)
-  for (const name of line.drop) {
-    if (lineWidth(fitted) <= width) {
-      break
+  return composeLine(chips, line, glyphs, budget, (laid, width, drop) => {
+    let fitted = laid
+    let over = lineWidth(fitted) - width
+    for (const name of drop) {
+      if (over <= 0) {
+        break
+      }
+      fitted = name === 'activity'
+        ? shrink(fitted, chips.find(chip => chip.name === name), glyphs[name] ?? '', over, ACTIVITY_FLOOR, true)
+        : fitted.filter(chip => chip.name !== name)
+      over = lineWidth(fitted) - width
     }
-    fitted = name === 'activity'
-      ? shrink(fitted, glyphs, name, width, ACTIVITY_FLOOR, true)
-      : fitted.filter(chip => chip.name !== name)
-  }
-  return withLineGlyph(shrink(fitted, glyphs, 'name', width, NAME_FLOOR, false), glyph)
+    return shrink(fitted, chips.find(chip => chip.name === 'name'), glyphs['name'] ?? '', over, NAME_FLOOR, false)
+  })
 }
 
 export function agentBody(chips: readonly Chip[], hasColor: boolean): string {

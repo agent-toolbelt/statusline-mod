@@ -67,7 +67,7 @@ export function takeCells(text: string, cells: number): string {
   return kept
 }
 
-export function chipWidth(chip: Chip): number {
+function chipWidth(chip: Chip): number {
   return chip.spans.reduce((sum, part) => sum + cellWidth(part.text), 0)
 }
 

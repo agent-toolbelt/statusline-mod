@@ -8,7 +8,7 @@ import type { Meter, SpendMeter, UsageView } from './usage.ts'
 const FIVE_MINUTES = 300000
 const ONE_HOUR = 3600000
 
-export function ratioSpans(used: string, limit: string, share: string, amountColor: Color, shareColor: Color): Span[] {
+function ratioSpans(used: string, limit: string, share: string, amountColor: Color, shareColor: Color): Span[] {
   return [
     span(used, amountColor),
     span('/', 'comment'),
@@ -17,6 +17,13 @@ export function ratioSpans(used: string, limit: string, share: string, amountCol
     span(share, shareColor),
     span(')', 'comment'),
   ]
+}
+
+export function contextTokensChip(tokens: number, size: number, share: number): Chip {
+  return {
+    name: 'context_tokens',
+    spans: ratioSpans(formatTokens(tokens), formatTokens(size), `${Math.round(share)}%`, 'blue', fillColor(share)),
+  }
 }
 
 const UNKNOWN = '-'
@@ -33,10 +40,7 @@ function contextChip(facts: SessionFacts): Chip {
   }
   const share = Math.min(Math.max(percent, 0), 100)
 
-  return {
-    name: 'context_tokens',
-    spans: ratioSpans(formatTokens(tokens), formatTokens(size), `${Math.round(share)}%`, 'blue', fillColor(share)),
-  }
+  return contextTokensChip(tokens, size, share)
 }
 
 // The share counts the tokens written to the cache as well, so a turn that rebuilt the cache reads low.
@@ -272,19 +276,19 @@ export function usageChips(view: UsageView, now: number): Chip[] {
 const PLACE_CHIPS: ReadonlySet<string> = new Set(['branch', 'cwd'])
 
 // The read of a stored layout cleans each glyph, so a glyph joins the text of a place as it is.
-function withGlyph(chip: Chip, glyph: string): Chip {
+export function withGlyph(chip: Chip, glyph: string): Chip {
   if (glyph === '') {
     return chip
   }
   const spans = PLACE_CHIPS.has(chip.name)
     ? chip.spans.map((part, at) => (at === 0 ? { ...part, text: `${glyph} ${part.text}` } : part))
-    : [span(`${glyph} `, 'comment'), ...chip.spans]
+    : [glyphSpan(glyph), ...chip.spans]
 
   return { ...chip, spans }
 }
 
 // A chip's glyph is a part of the chip, so it goes on before the fit, which counts its cells.
-export function layoutChips(
+function layoutChips(
   chips: readonly Chip[], line: LineLayout, glyphs: Readonly<Record<string, string>>,
 ): Chip[] {
   const byName = new Map(chips.map(chip => [chip.name, chip]))
@@ -294,12 +298,16 @@ export function layoutChips(
     .map(chip => withGlyph(chip, glyphs[chip.name] ?? ''))
 }
 
-export function lineGlyph(line: LineLayout): Span | null {
-  return line.glyph === '' ? null : span(`${line.glyph} `, 'comment')
+function glyphSpan(glyph: string): Span {
+  return span(`${glyph} `, 'comment')
+}
+
+function lineGlyph(line: LineLayout): Span | null {
+  return line.glyph === '' ? null : glyphSpan(line.glyph)
 }
 
 // Put on a chip before the fit, the glyph would leave with that chip when it is hidden or dropped.
-export function withLineGlyph(chips: readonly Chip[], glyph: Span | null): Chip[] {
+function withLineGlyph(chips: readonly Chip[], glyph: Span | null): Chip[] {
   const [first, ...rest] = chips
 
   return glyph === null || first === undefined ? [...chips] : [{ ...first, spans: [glyph, ...first.spans] }, ...rest]
@@ -307,9 +315,10 @@ export function withLineGlyph(chips: readonly Chip[], glyph: Span | null): Chip[
 
 export function composeLine(
   chips: readonly Chip[], line: LineLayout, glyphs: Readonly<Record<string, string>>, maxWidth: number,
+  fit: (laid: readonly Chip[], width: number, drop: readonly string[]) => Chip[] = fitLine,
 ): Chip[] {
   const glyph = lineGlyph(line)
   const width = glyph === null ? maxWidth : maxWidth - cellWidth(glyph.text)
 
-  return withLineGlyph(fitLine(layoutChips(chips, line, glyphs), width, line.drop), glyph)
+  return withLineGlyph(fit(layoutChips(chips, line, glyphs), width, line.drop), glyph)
 }
