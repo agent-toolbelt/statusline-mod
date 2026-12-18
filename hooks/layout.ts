@@ -119,8 +119,8 @@ function withUnnamed(line: LineLayout, named: ReadonlySet<string>, defaults: Lin
   }
 }
 
-// The name says which agent a row belongs to, so it never drops. The filter runs after `withUnnamed`, which puts a name
-// that the row does not name at the front of `drop`.
+// The name says which agent a row belongs to, so it never drops. The filter runs after `withUnnamed`, which puts each
+// chip that the row does not name at the front of `drop`, `name` among them where the row leaves it out.
 function rowLine(row: LineLayout, defaults: LineLayout): LineLayout {
   const line = withUnnamed(row, new Set(row.chips), defaults)
 
