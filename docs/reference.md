@@ -4,10 +4,10 @@ This document holds the details of `claude-statusline-mod` that the [README](../
 line, what the mod reads and sends, and its limitations. It calls Claude Code the client, and it names options that the
 README lists under [Configuration](../README.md#configuration).
 
-The mod draws a status line in the band above the prompt, and it fills the row of each running subagent in the client's
-agent list. Both are made of chips. A chip is a short colored text for one fact, such as `cache:97%` for the share of
-the last request that the prompt cache served. The mod leaves out a chip whose fact it does not have, and a line that
-has no chip.
+The mod draws a status line in the band above the prompt, and it fills the row of each subagent and each teammate in the
+client's agent list. Both are made of chips. A chip is a short colored text for one fact, such as `cache:97%` for the
+share of the last request that the prompt cache served. The mod leaves out a chip whose fact it does not have, and a
+line that has no chip.
 
 ## Chips
 
@@ -122,6 +122,7 @@ From a line that is too wide the mod drops `usage_plan`, then `usage_account`, `
 | `type` | `Explore` | The agent's type |
 | `branch` | `⎇ app/fix/login` | The repository and the branch of the agent's directory |
 | `cwd` | `⌂ folder` | The folder of the agent's directory, outside a git repository |
+| `status` | `running` | The agent's status |
 | `activity` | `Read files` | The agent's latest progress summary, else the description of its task |
 | `context_tokens` | `10K/1M (1%)` | The tokens in the agent's context, the size of its window and the share in use |
 | `elapsed` | `1m05s` | The time since the agent started |
@@ -137,6 +138,10 @@ Whether a row has a place chip, and which one, depends on the agent's directory:
 | On a different branch, or in a different repository | `branch` |
 | In no git repository | `cwd` |
 
+`status` shows the agent's status as the client reports it: `running` while the agent runs a turn, `idle` between two
+turns until a message wakes it, and `waiting` while the agent is held on its own background work, on a plan's approval
+or, as a background subagent, on a call of `Agent`.
+
 `activity` is the description of the agent's task until the client has a progress summary of the agent. The client
 writes no summary while the variable `CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES` is set. The mod hides `activity`
 when it repeats the name, so the row of an agent with no name shows the description once.
@@ -145,12 +150,11 @@ While a row is wider than the width that the client gives for it, the mod takes 
 
 1. It takes out `type`.
 2. It cuts `activity` short and ends it with `…`, or takes it out when fewer than 6 of its cells would stay.
-3. It takes out `branch` or `cwd`, then `elapsed`, `effort`, `model` and `context_tokens`.
+3. It takes out `branch` or `cwd`, then `elapsed`, `effort`, `model`, `context_tokens` and `status`.
 4. It cuts `name` short and keeps 1 of its cells at least.
 
-The mod draws the rows of subagents. The row of a teammate stays the client's own, and so does each row while
-`agent_rows` is off. Where the client's settings already draw a subagent's row, the mod's row takes the place of that
-drawing.
+The mod draws the rows of subagents and teammates. Each row stays the client's own while `agent_rows` is off. Where the
+client's settings already draw a row, the mod's row takes the place of that drawing.
 
 ## What the mod reads and sends
 
@@ -332,6 +336,14 @@ in steps of 5 seconds. The mod reads the repository and the branch of an agent's
 `cwd` chip inside a git repository too. White is the color of an agent's name, so the name cannot be read against a
 light terminal background. The mod writes the colors of a row as 24-bit codes, on a terminal with no truecolor support
 as well.
+
+In a test, Claude Code 2.1.351 took the row of an idle teammate out of the list 32 to 44 seconds after the teammate went
+idle, each time about half a minute after the team lead's last turn ended, so `idle` showed for that long. The client
+can fold the rows of idle teammates into one line of its own, such as `1 idle agent`, and the mod draws no part of that
+line. For a teammate that runs in a terminal pane of its own, the client gives no model, no context window and no last
+request, so its row has no `context_tokens` and no `model`, and no `effort` where the teammate has no effort of its
+own. The status of such a teammate is the word that it last wrote to the roster of its team, and a closed pane leaves
+that word standing.
 
 **Cache age.** After a resume, `cache_age` counts from the time that the transcript gives for the last answer. That time
 is later than the start of the request, so the age reads too low, by the length of that answer at most. A resume after a

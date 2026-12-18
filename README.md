@@ -9,7 +9,7 @@
 A status line mod for the [Claude Code](https://code.claude.com) CLI. The first line shows the context usage, the share
 and the age of the prompt cache, the model and the effort level. The second shows the working directory or the git
 repository with its status, and an optional third shows the usage limits of the subscription. The mod also fills the row
-of each running subagent in the agent list.
+of each subagent and each teammate in the agent list.
 
 <div align="center">
   <picture>
@@ -31,8 +31,8 @@ of each running subagent in the agent list.
 - A clickable branch chip that opens the repository's web page (on by default, in Ghostty, iTerm2 and the VS Code
   terminal)
 - Lines that fit the width that Claude Code gives the band and drop their least important chips first
-- Agent rows (on by default): one row per running subagent in the agent list, with its name, type, latest activity,
-  context usage, elapsed time, model and effort level
+- Agent rows (on by default): one row per subagent and per teammate in the agent list, with its name, type, status,
+  latest activity, context usage, elapsed time, model and effort level
 - Optional usage limits line (off by default): the account email, the plan, the 5 hour and 7 day windows with reset
   countdowns, the weekly window of the Fable models and the extra-usage spend meter
 - No build step: Claude Code loads the mod's TypeScript files as they are
@@ -63,7 +63,7 @@ claude plugin install statusline-mod@claude-statusline-mod --config links=false
 
 The install builds nothing, because Claude Code loads the mod's TypeScript files as they are.
 
-The mod also draws the row of each running subagent in the agent list:
+The mod also draws the row of each subagent and each teammate in the agent list:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/agent-row-dark.svg">
@@ -73,10 +73,10 @@ The mod also draws the row of each running subagent in the agent list:
 A row starts with the agent's name, or with the description of its task for an agent with no name, and the agent's type
 follows. A place chip after the type shows where an agent works when that differs from the session: the repository and
 the branch for an agent on a different branch or in a different repository, and the folder name outside a git
-repository. The mod fits a row to the width that Claude Code gives it: it first takes out the type, then cuts the
-activity text short and takes it out, before it drops the place chip, `elapsed`, `effort`, `model` and
-`context_tokens`. The row of a teammate stays Claude Code's own, and the option `agent_rows` switches the mod's rows
-off.
+repository. The agent's status, such as `running` or `idle`, follows the type and the place chip. The mod fits a row to
+the width that Claude Code gives it: it first takes out the type, then cuts the activity text short and takes it out,
+before it drops the place chip, `elapsed`, `effort`, `model`, `context_tokens` and `status`. The option `agent_rows`
+switches the mod's rows off.
 
 ## Usage limits line
 
@@ -137,8 +137,8 @@ The options are the plugin's settings in Claude Code. Change them in `/config` o
 `branch`, `git_files`, `git_stash`, `git_sync`, `git_state`, `git_worktree`, `usage_account`, `usage_plan`,
 `usage_session`, `usage_week`, `usage_fable`, `usage_spend`, `usage_error`.
 
-`hidden_agent_chips` does the same for the agent rows: `name`, `type`, `branch`, `cwd`, `activity`, `context_tokens`,
-`elapsed`, `model`, `effort`.
+`hidden_agent_chips` does the same for the agent rows: `name`, `type`, `branch`, `cwd`, `status`, `activity`,
+`context_tokens`, `elapsed`, `model`, `effort`.
 
 Both lists name the chips from left to right. The mod ignores a name that is no chip, and the spaces around a name. It
 removes a hidden chip before it fits the line to its width. The [reference](docs/reference.md#chips) has an example of
@@ -229,8 +229,8 @@ keep their magenta.
 
 ### Agent rows
 
-The `name` is white, and `type`, `activity` and `elapsed` are comment. `branch`, `cwd`, `context_tokens`, `model` and
-`effort` follow the rules above. In a row, `context_tokens` has no glyph and `model` shows the model's id.
+The `name` is white, and `type`, `status`, `activity` and `elapsed` are comment. `branch`, `cwd`, `context_tokens`,
+`model` and `effort` follow the rules above. In a row, `context_tokens` has no glyph and `model` shows the model's id.
 
 ### Default branch detection
 
