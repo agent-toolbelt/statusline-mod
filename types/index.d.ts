@@ -81,6 +81,18 @@ export type UsageFacts = {
   usage: UsageRecord | null
 }
 
+export type LineLayout = {
+  chips: string[]                 // the chips of the line by name, in the order of the line
+  drop: string[]                  // the chips that the fit takes out, the first to leave first
+  glyph: string                   // the glyph at the start of the line, empty for none
+  hidden: string[]                // the chips of the line that are not drawn
+}
+
+export type Layout = {
+  band: { glyphs: Record<string, string>; lines: [LineLayout, LineLayout, LineLayout] }
+  rows: { glyphs: Record<string, string>; subagent: LineLayout; teammate: LineLayout }
+}
+
 declare module 'claude-code' {
   interface PluginState {
     'statusline-mod': {
