@@ -42,7 +42,6 @@ const TOKENS = {
   startedAt: 1794996000000,
 }
 
-// The default layout with the given members over each band line at the same place, and with the given glyphs.
 function bandLayout(lines: readonly Partial<LineLayout>[], glyphs = DEFAULT_LAYOUT.band.glyphs): Layout {
   const [first, second, third] = DEFAULT_LAYOUT.band.lines
 
