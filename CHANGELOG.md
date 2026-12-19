@@ -8,6 +8,8 @@
 - A layout decides the order of the chips, the hidden chips, the order of the drops and the glyphs of each line of the
   status line and of the rows of subagents and of teammates. A chip of the status line can stand on any of its lines.
 - The rows of teammates show the mod's chips, and each agent row shows the chip `status`.
+- The share of `context_tokens` on the status line counts against the window at which Claude Code compacts the
+  conversation, which can be smaller than the model's window. The mod needs Claude Code 2.1.346 or later.
 
 ## 0.1.0
 

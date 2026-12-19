@@ -22,7 +22,7 @@ drops that the default layout gives.
 
 | Chip | Example | Shows |
 | --- | --- | --- |
-| `context_tokens` | `⌸ 412K/1M (41%)` | The tokens in the context, the size of the window and the share in use |
+| `context_tokens` | `⌸ 412K/1M (41%)` | The tokens in the context, the size of the model's window and the share of the compaction window in use |
 | `cache` | `cache:97%` | The share of the last request's input that the prompt cache served |
 | `cache_age` | `cache_age:3m12s` | The time since the last request started |
 | `model` | `Fable 5.2` | The model |
@@ -33,6 +33,11 @@ request of a new conversation, and a resumed conversation takes them from the en
 
 `context_tokens` follows each request of the main conversation. While the client has no count for the conversation,
 before its first request and after `/clear`, the chip shows dashes in the comment color, such as `⌸ -/1M (-%)`.
+
+The client compacts the conversation at a window that can be smaller than the model's, and the share counts against that
+window. A share above 100% shows as it is, as in `⌸ 412K/1M (103%)` for a compaction window of 400K. While the mod holds
+no compaction window, the share counts against the model's window. The client can move the window inside a session, and
+the chip follows the move with the next request.
 
 `cache_age` counts from the start of the request, which is where the lifetime of the cache starts. Its number changes
 color at two marks, which the README lists under [First line](../README.md#first-line).
@@ -147,6 +152,9 @@ or, as a background subagent, on a call of `Agent`.
 `activity` is the description of the agent's task until the client has a progress summary of the agent. The client
 writes no summary while the variable `CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES` is set. The mod hides `activity`
 when it repeats the name, so the row of an agent with no name shows the description once.
+
+The share of a row's `context_tokens` counts against the window of the agent's model, because the client gives no
+compaction window of an agent.
 
 The rows of subagents and the rows of teammates have a layout each. While a row is wider than the width that the client
 gives for it, the mod follows the order of the drops of the row's layout: at the turn of `activity` it cuts the chip
@@ -280,6 +288,9 @@ The mod sends nothing over the network. It reads:
 - The layout in the plugin's store, at the start of the session and each 10 seconds, as "The layout" describes
 - The session's facts that the client gives a mod: the agent list, the context figures, the directory, the model, the
   `origin` remote and the rate limit windows
+
+The mod reads the context figures with the client's local estimate of the context breakdown, for which the client sends
+no request.
 
 Each `git` call runs with `GIT_OPTIONAL_LOCKS=0`, so a status read takes no lock on the index. The mod keeps what it
 reads in the client's session state under the plugin's name, where other installed mods can read it. Of the `origin`

@@ -20,9 +20,10 @@ of each subagent and each teammate in the agent list.
 
 ## Features
 
-- Two lines in the band above the prompt: context tokens with the share in use, prompt-cache share, cache age, model and
-  effort level on top, and below them the working directory, or the git branch with its repository name, working tree
-  file counts, stash, sync, operation state and a mark for a linked worktree
+- Two lines in the band above the prompt: context tokens with their share of the window at which Claude Code compacts
+  the conversation, prompt-cache share, cache age, model and effort level on top, and below them the working directory,
+  or the git branch with its repository name, working tree file counts, stash, sync, operation state and a mark for a
+  linked worktree
 - A fixed 24-bit palette that does not depend on the terminal's own colors, with `NO_COLOR` respected
 - Chips that stay hidden while the mod has no data for them, so a clean repository gives a short line and a merge
   conflict or an expired prompt cache stands out. The context chip keeps its place with dashes until the first count
@@ -40,7 +41,7 @@ of each subagent and each teammate in the agent list.
 
 ## Requirements
 
-- Claude Code 2.1.326 or later
+- Claude Code 2.1.346 or later
 - `git` on the path for the file, stash, sync and conflict chips and for the `branch` chip of an agent row (without it,
   the second line still shows the repository, the branch, a linked worktree and an operation in progress)
 
