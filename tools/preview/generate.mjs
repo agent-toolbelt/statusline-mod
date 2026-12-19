@@ -56,6 +56,7 @@ const place = {
     repoName: 'app',
     stash: 1,
     state: 'rebase',
+    subfolder: 'hooks/',
     webUrl: null,
   },
   isMissing: false,

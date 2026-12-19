@@ -29,6 +29,7 @@ function gitFacts(known: Partial<GitFacts>): GitFacts {
     repoName: null,
     stash: 0,
     state: null,
+    subfolder: null,
     webUrl: null,
     ...known,
   }

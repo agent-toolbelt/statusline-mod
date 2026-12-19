@@ -179,6 +179,15 @@ function worktreeChip(git: GitFacts): Chip | null {
   return git.isLinkedWorktree ? { name: 'git_worktree', spans: [span('gwt', 'amber')] } : null
 }
 
+function subfolderChip(git: GitFacts): Chip | null {
+  // The state of a session outlives a reload of the mod, so a place that an earlier version wrote lacks the subfolder,
+  // and the test takes an absent subfolder as none. The place read at the start that the reload raises writes it.
+  if (git.subfolder == null) {
+    return null
+  }
+  return { name: 'subfolder', spans: [span(git.subfolder, 'cyan')] }
+}
+
 export function placeChips(place: PlaceFacts | null, home: string | null, hasLinks: boolean): Chip[] {
   if (place === null) {
     return []
@@ -200,8 +209,9 @@ export function placeChips(place: PlaceFacts | null, home: string | null, hasLin
     ? cwdChip(cwd, home, 'cyan')
     : branchChip(git.repoName, branch, git.isOnDefaultBranch, false, href)
 
-  return [identity, filesChip(git), stashChip(git), syncChip(git), stateChip(git), worktreeChip(git)]
-    .filter(chip => chip !== null)
+  return [
+    identity, filesChip(git), stashChip(git), syncChip(git), stateChip(git), worktreeChip(git), subfolderChip(git),
+  ].filter(chip => chip !== null)
 }
 
 const ACCOUNT_LENGTH = 32
@@ -287,7 +297,7 @@ export function usageChips(view: UsageView, now: number): Chip[] {
 }
 
 // The glyph of a place marks the place, so it takes the color and the link of the place.
-const PLACE_CHIPS: ReadonlySet<string> = new Set(['branch', 'cwd'])
+const PLACE_CHIPS: ReadonlySet<string> = new Set(['branch', 'cwd', 'subfolder'])
 
 // The read of a stored layout cleans each glyph, so a glyph joins the text of a place as it is.
 export function withGlyph(chip: Chip, glyph: string): Chip {

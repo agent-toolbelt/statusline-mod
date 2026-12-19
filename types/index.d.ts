@@ -40,6 +40,7 @@ export type GitFacts = {
   repoName: string | null
   stash: number
   state: GitState | null
+  subfolder: string | null        // the path below the top of the working tree, null at the top
   webUrl: string | null
 }
 

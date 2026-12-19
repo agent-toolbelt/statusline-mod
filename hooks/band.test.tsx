@@ -495,3 +495,25 @@ test('a stored value that is no layout draws the default lines', async ($, on) =
 
   expect(await bandChips($)).toEqual(['⌸ 412K/1M (41%)', 'Fable 5.2'])
 })
+
+// A checkout of `feat/x` whose session runs in its folder `hooks`. The tests with it draw the branch as no link, so the
+// terminal and the desktop draw the same texts.
+const IN_HOOKS: HostOptions = { ...CHECKOUT, git: { ...CHECKOUT.git, dirs: '.git\n.git\nhooks/\n' } }
+
+test('the subfolder shows below the top of the working tree alone', NO_LINKS, async ($, on) => {
+  const host = fakeHost(on, IN_HOOKS)
+  host.store.set(LAYOUT_KEY, bandLayout([{}, { hidden: [] }]))
+  await startSession($, host)
+  expect((await bandRows($))[1]).toEqual(['⎇ app/feat/x', '⌂ hooks/'])
+
+  host.git.dirs = '.git\n.git\n\n'
+  await host.clock.advance(10000)
+  expect((await bandRows($))[1]).toEqual(['⎇ app/feat/x'])
+})
+
+test('the subfolder starts hidden', NO_LINKS, async ($, on) => {
+  const host = fakeHost(on, IN_HOOKS)
+  await startSession($, host)
+
+  expect((await bandRows($))[1]).toEqual(['⎇ app/feat/x'])
+})

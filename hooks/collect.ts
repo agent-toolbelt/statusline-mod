@@ -5,7 +5,8 @@ import { agentLevels } from './agent.ts'
 import type { GitDirs } from './git.ts'
 import {
   commonDirName, detectState, isDefaultBranch, isSubmoduleDir, parseCommonDir, parseDirs, parseGitFile, parseHead,
-  parseRemoteHead, parseStash, parseStatus, parseSync, parseUnmerged, remoteNames, resolvePath, topLevelName,
+  parseRemoteHead, parseStash, parseStatus, parseSubfolder, parseSync, parseUnmerged, remoteNames, resolvePath,
+  topLevelName,
 } from './git.ts'
 import { readPlace, writeAgents, writePlace } from './state.ts'
 
@@ -13,7 +14,7 @@ type Fresh = { cwd: string; link: RemoteLink | null }
 type Request = { fresh: Fresh | null; isTrigger: boolean }
 type Lane<T> = { isReading: boolean; pending: T | null }
 
-const DIRS_ARGS = ['rev-parse', '--git-dir', '--git-common-dir']
+const DIRS_ARGS = ['rev-parse', '--git-dir', '--git-common-dir', '--show-prefix']
 // A row shows the repository and the branch alone, and one call gives both.
 const LOCATION_ARGS = ['rev-parse', '--abbrev-ref', 'HEAD', '--git-common-dir']
 const STASH_ARGS = ['rev-list', '--walk-reflogs', '--count', 'refs/stash']
@@ -123,7 +124,7 @@ async function localName(
   return top === null ? null : topLevelName(cwd, top)
 }
 
-type Outputs = { stash: string | null; status: string | null; sync: string | null }
+type Outputs = { dirs: string | null; stash: string | null; status: string | null; sync: string | null }
 
 async function readGit(
   $: EngineInterface, cwd: string, timeoutMs: number, dirs: GitDirs, outputs: Outputs, link: RemoteLink | null,
@@ -149,6 +150,7 @@ async function readGit(
     repoName: link?.name ?? await localName($, cwd, timeoutMs, dirs.commonDir),
     stash: outputs.stash === null ? 0 : parseStash(outputs.stash),
     state: detectState(hasUnmerged, markers),
+    subfolder: outputs.dirs === null ? null : parseSubfolder(outputs.dirs),
     webUrl: link?.webUrl ?? null,
   }
 }
@@ -182,7 +184,8 @@ async function collectPlace(
     runGit($, cwd, timeoutMs, STATUS_ARGS),
   ])
   const dirs = (dirsOutput === null ? null : parseDirs(cwd, dirsOutput)) ?? await discoverDirs($, resolvePath(cwd, '.'))
-  const git = dirs === null ? null : await readGit($, cwd, timeoutMs, dirs, { stash, status, sync }, link)
+  const outputs = { dirs: dirsOutput, stash, status, sync }
+  const git = dirs === null ? null : await readGit($, cwd, timeoutMs, dirs, outputs, link)
 
   return { cwd, git, isMissing: false, link }
 }

@@ -152,6 +152,14 @@ export function parseDirs(cwd: string, output: string): GitDirs | null {
   return { commonDir: resolvePath(cwd, commonDir), gitDir: resolvePath(cwd, gitDir) }
 }
 
+// `--show-prefix` prints the path as the third line of the call for the git directories, empty at the top of the
+// working tree.
+export function parseSubfolder(output: string): string | null {
+  const [, , prefix = ''] = output.split(/\r?\n/)
+
+  return prefix === '' ? null : prefix
+}
+
 export function parseGitFile(top: string, text: string): string | null {
   const named = /^gitdir: (.+)$/m.exec(text)?.[1]?.trim()
 

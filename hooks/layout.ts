@@ -26,7 +26,7 @@ const ROW: LineLayout = {
 // adds goes into `chips` and `hidden` of its default line, so it starts hidden with a stored layout and without one.
 export const DEFAULT_LAYOUT: Layout = {
   band: {
-    glyphs: { branch: '⎇', context_tokens: '⌸', cwd: '⌂' },
+    glyphs: { branch: '⎇', context_tokens: '⌸', cwd: '⌂', subfolder: '⌂' },
     lines: [
       {
         chips: ['context_tokens', 'cache', 'cache_age', 'model', 'effort', 'session_time'],
@@ -35,10 +35,10 @@ export const DEFAULT_LAYOUT: Layout = {
         hidden: ['session_time'],
       },
       {
-        chips: ['cwd', 'branch', 'git_files', 'git_stash', 'git_sync', 'git_state', 'git_worktree'],
-        drop: ['git_worktree', 'git_stash', 'git_sync', 'git_state', 'git_files'],
+        chips: ['cwd', 'branch', 'git_files', 'git_stash', 'git_sync', 'git_state', 'git_worktree', 'subfolder'],
+        drop: ['subfolder', 'git_worktree', 'git_stash', 'git_sync', 'git_state', 'git_files'],
         glyph: '',
-        hidden: [],
+        hidden: ['subfolder'],
       },
       {
         chips: [
