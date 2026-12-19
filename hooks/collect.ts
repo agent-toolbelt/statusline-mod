@@ -24,8 +24,9 @@ const DIFF_ARGS = ['-c', 'diff.relative=false', '-c', 'diff.autoRefreshIndex=fal
 const DIRS_ARGS = ['rev-parse', '--git-dir', '--git-common-dir', '--show-prefix']
 // A row shows the repository and the branch alone, and one call gives both.
 const LOCATION_ARGS = ['rev-parse', '--abbrev-ref', 'HEAD', '--git-common-dir']
-// `log.showSignature` would put the lines of a signature check in front of the hash.
-const LOG_ARGS = ['log', '-1', '--no-show-signature', '--abbrev=7', '--format=%h%n%ct']
+// `log.showSignature` would put the lines of a signature check in front of the hash, and `i18n.logOutputEncoding` at
+// UTF-16 would write the hash and the time in a form that `parseCommit` does not read.
+const LOG_ARGS = ['log', '-1', '--no-show-signature', '--encoding=UTF-8', '--abbrev=7', '--format=%h%n%ct']
 const STASH_ARGS = ['rev-list', '--walk-reflogs', '--count', 'refs/stash']
 // `all` lists each file of an untracked folder, so the count matches what an add would stage. Counting ahead and
 // behind can be slow on a long divergence, and the sync call has a separate budget for it.
