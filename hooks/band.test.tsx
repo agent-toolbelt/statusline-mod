@@ -6,7 +6,7 @@ import type { Layout, LineLayout } from '../types/index.d.ts'
 import { DEFAULT_LAYOUT, LAYOUT_KEY } from './layout.ts'
 import type { HostOptions } from './testing.ts'
 import {
-  bandChips, bandRows, drawBand, fakeHost, mountBand, runStep, spanColor, startSession, stepUsage,
+  bandChips, bandRows, contextBreakdown, drawBand, fakeHost, mountBand, runStep, spanColor, startSession, stepUsage,
 } from './testing.ts'
 
 const TRANSCRIPT = '/projects/app/session.jsonl'
@@ -42,6 +42,10 @@ const TOKENS = {
   startedAt: 1794996000000,
 }
 
+function compactingAt(window: number): SessionUsage {
+  return { ...TOKENS, context: { ...TOKENS.context, breakdown: contextBreakdown(window) } }
+}
+
 function bandLayout(lines: readonly Partial<LineLayout>[], glyphs = DEFAULT_LAYOUT.band.glyphs): Layout {
   const [first, second, third] = DEFAULT_LAYOUT.band.lines
 
@@ -75,6 +79,45 @@ test('a step shows the context of its request before the turn ends', async ($, o
   await runStep($, host, { usage: CACHED })
 
   expect(await bandChips($)).toContain('⌸ 412K/1M (41%)')
+})
+
+test('the share counts against the compaction window', async ($, on) => {
+  const host = fakeHost(on, { usage: compactingAt(400000) })
+  await startSession($, host)
+
+  expect(await bandChips($)).toContain('⌸ 412K/1M (103%)')
+  expect(await spanColor($, '103%')).toBe('#f7768e')
+})
+
+test('a compaction window that the client moves reaches the share with the next step', async ($, on) => {
+  const host = fakeHost(on, { usage: null })
+  let usage = compactingAt(1000000)
+  on('session.usage', () => ({ value: usage }))
+  await startSession($, host)
+  usage = compactingAt(400000)
+  await runStep($, host, { usage: CACHED })
+
+  expect(await bandChips($)).toContain('⌸ 412K/1M (103%)')
+})
+
+test('a measurement keeps the compaction window', async ($, on) => {
+  const host = fakeHost(on, { usage: compactingAt(400000) })
+  await startSession($, host)
+  await $.session.measure({
+    changed: ['context'],
+    context: { percent: 50, tokens: 500000, window: 1000000 },
+    rateLimits: [],
+  })
+
+  expect(await bandChips($)).toContain('⌸ 500K/1M (125%)')
+})
+
+test('the mod asks for the local estimate of the breakdown alone', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  await runStep($, host, { usage: CACHED })
+
+  expect(host.usageAsks).toEqual(['summary', 'summary'])
 })
 
 test('an agent\'s step leaves the session line alone', async ($, on) => {

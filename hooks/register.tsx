@@ -91,9 +91,13 @@ async function readModel($: EngineInterface): Promise<void> {
   await updateSession($, facts => ({ ...facts, model }))
 }
 
+// `summary` estimates the breakdown locally and sends no request, where `full` sends a token-count request per tool and
+// memory file. The client moves its compaction window inside a session with no event, as it can behind the first
+// response, so each read takes the window again.
 async function readUsage($: EngineInterface): Promise<void> {
-  const usage = await $.session.usage()
-  await updateSession($, facts => ({ ...facts, ...measured(usage.context, usage.rateLimits) }))
+  const usage = await $.session.usage({ breakdown: 'summary' })
+  const compactWindow = usage.context.breakdown?.rawMaxTokens ?? null
+  await updateSession($, facts => ({ ...facts, ...measured(usage.context, usage.rateLimits), compactWindow }))
 }
 
 // A transcript is never newer than a step this process saw, so a seed lands only where no step has landed yet, and
@@ -250,6 +254,7 @@ export const register: Register = (on, userConfig) => {
     return result
   })
 
+  // The event carries no breakdown, so the compaction window of the last read stays.
   on('session.measure', async ($, e, next) => {
     const result = await next(e)
     await updateSession($, facts => ({ ...facts, ...measured(e.context, e.rateLimits) })).catch(() => undefined)

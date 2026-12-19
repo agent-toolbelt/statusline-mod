@@ -38,7 +38,13 @@ function contextChip(facts: SessionFacts): Chip {
 
     return { name: 'context_tokens', spans: ratioSpans(UNKNOWN, limit, `${UNKNOWN}%`, 'comment', 'comment') }
   }
-  const share = Math.min(Math.max(percent, 0), 100)
+  // The state of a session outlives a reload of the mod, so facts that an earlier version wrote lack the window, and a
+  // comparison with null alone would divide by undefined.
+  const compactWindow = facts.compactWindow ?? null
+  // The client compacts ahead of its window, so the share has no cap, and a share past 100 shows how far past the
+  // window the conversation is. With no window, before the first read lands or where the client gives no breakdown,
+  // the share is the client's own share of the model's window.
+  const share = compactWindow === null ? Math.min(Math.max(percent, 0), 100) : (tokens * 100) / compactWindow
 
   return contextTokensChip(tokens, size, share)
 }

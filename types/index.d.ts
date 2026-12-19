@@ -6,6 +6,7 @@ export type SessionFacts = {
   cacheCreation: number | null
   cacheRead: number | null
   cacheTtlMs: number | null
+  compactWindow: number | null    // the window at which the client compacts, null while the mod holds none
   contextPercent: number | null
   contextTokens: number | null
   contextWindow: number | null

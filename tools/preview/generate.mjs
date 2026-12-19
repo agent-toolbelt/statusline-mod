@@ -28,6 +28,7 @@ const session = {
   cacheCreation: 2000,
   cacheRead: 97000,
   cacheTtlMs: 5 * MINUTE,
+  compactWindow: 1000000,
   contextPercent: 41,
   contextTokens: 412000,
   contextWindow: 1000000,

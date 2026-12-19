@@ -1,5 +1,6 @@
 import type {
-  AgentInfo, On, ProcessRunResult, RenderPropsOf, SessionUsage, TurnStepResult, TurnUsage,
+  AgentInfo, ContextBreakdownDetail, On, ProcessRunResult, RenderPropsOf, SessionContextBreakdown, SessionUsage,
+  TurnStepResult, TurnUsage,
 } from 'claude-code'
 import { expect, mock } from 'claude-code/testing'
 import type { Engine, FoundElement, MockClock, Mounted } from 'claude-code/testing'
@@ -119,6 +120,9 @@ export type FakeHost = {
   steps: StepAnswer[]
   // The plugin's store, which each session of the account shares. A test writes to it as a second session would.
   store: Map<string, unknown>
+  // The kind of breakdown that each call of `session.usage` asked for, oldest first, null for a call that asked for
+  // none.
+  usageAsks: (ContextBreakdownDetail | null)[]
 }
 
 const NO_TOKENS: SessionUsage = { context: { window: 1000000 }, rateLimits: [], startedAt: CLOCK_START }
@@ -191,6 +195,7 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
     runs: [],
     steps: [],
     store: new Map(),
+    usageAsks: [],
   }
   const { files } = host
   const readDelayMs = options.readDelayMs ?? 0
@@ -321,7 +326,8 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
   })
   on('session.model', () => ({ value: host.model }))
   if (usage !== null) {
-    on('session.usage', async () => {
+    on('session.usage', async (_, e) => {
+      host.usageAsks.push(e.breakdown ?? null)
       if (usageDelayMs > 0) {
         await clock.sleep(usageDelayMs)
       }
@@ -377,7 +383,29 @@ export function stepUsage(figures: Partial<TurnUsage>): TurnUsage {
   }
 }
 
-export type Step = { agentId?: string; durationMs?: number; effort?: 'high' | 'low'; usage: TurnUsage | null }
+// The compaction starts 33,000 tokens below the window, as the client showed under its windows of 400,000 and
+// 1,000,000, so a share against that threshold reads apart from one against the window. The breakdown's own count and
+// share are 0, so a chip that took them in place of the tokens of the usage figures reads `(0%)`.
+export function contextBreakdown(rawMaxTokens: number): SessionContextBreakdown {
+  return {
+    agents: [],
+    apiUsage: null,
+    autocompactSource: 'experiment',
+    autoCompactThreshold: rawMaxTokens - 33000,
+    categories: [],
+    gridRows: [],
+    isAutoCompactEnabled: true,
+    maxTokens: rawMaxTokens,
+    mcpTools: [],
+    memoryFiles: [],
+    model: 'claude-fable-5-2',
+    percentage: 0,
+    rawMaxTokens,
+    totalTokens: 0,
+  }
+}
+
+export type Step ={ agentId?: string; durationMs?: number; effort?: 'high' | 'low'; usage: TurnUsage | null }
 
 export async function runStep($: Engine, host: FakeHost, step: Step): Promise<TurnStepResult> {
   host.steps.push({ durationMs: step.durationMs ?? 0, usage: step.usage })

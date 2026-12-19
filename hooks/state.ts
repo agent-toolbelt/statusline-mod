@@ -10,6 +10,7 @@ export const EMPTY_SESSION: SessionFacts = {
   cacheCreation: null,
   cacheRead: null,
   cacheTtlMs: null,
+  compactWindow: null,
   contextPercent: null,
   contextTokens: null,
   contextWindow: null,
