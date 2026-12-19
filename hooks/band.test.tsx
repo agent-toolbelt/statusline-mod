@@ -497,8 +497,8 @@ test('a stored value that is no layout draws the default lines', async ($, on) =
   expect(await bandChips($)).toEqual(['⌸ 412K/1M (41%)', 'Fable 5.2'])
 })
 
-// A checkout of `feat/x` whose session runs in its folder `hooks`. The tests with it draw the branch as no link, so the
-// terminal and the desktop draw the same texts.
+// A checkout of `feat/x` whose call for the git directories answers as for its folder `hooks`. The tests with it draw
+// the branch as no link, so the terminal and the desktop draw the same texts.
 const IN_HOOKS: HostOptions = { ...CHECKOUT, git: { ...CHECKOUT.git, dirs: '.git\n.git\nhooks/\n' } }
 
 test('the subfolder shows below the top of the working tree alone', NO_LINKS, async ($, on) => {
