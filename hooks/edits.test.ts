@@ -36,6 +36,12 @@ test('the walk passes the heading of a line with no chip', () => {
   expect(stepStop(layout, { chip: null, line: 1 }, -1)).toEqual({ chip: 'effort', line: 0 })
 })
 
+test('a step from a chip that left its line starts at the line', () => {
+  const layout = withBandLines([{ ...FIRST, chips: ['context_tokens', 'cache', 'cache_age', 'effort'] }, SECOND, THIRD])
+
+  expect(stepStop(layout, { chip: 'model', line: 0 }, 1)).toEqual({ chip: 'context_tokens', line: 0 })
+})
+
 test('Down selects the line below', () => {
   expect(stepLine(DEFAULT_LAYOUT, CACHE, 1)).toEqual({ chip: null, line: 1 })
   expect(stepLine(DEFAULT_LAYOUT, { chip: null, line: 4 }, 1)).toEqual({ chip: null, line: 4 })
@@ -78,8 +84,28 @@ test('a pinned chip stays pinned on its new line', () => {
   expect(layout.band.lines[1].drop).toEqual(['git_worktree', 'git_stash', 'git_sync', 'git_state', 'git_files'])
 })
 
+test('a hidden chip stays hidden on its new line', () => {
+  const layout = withBandLines([{ ...FIRST, hidden: ['effort'] }, SECOND, THIRD])
+  const moved = moveSelected(layout, { chip: 'effort', line: 0 }, 1).layout
+
+  expect(moved.band.lines[1].hidden).toEqual(['effort'])
+  expect(moved.band.lines[0].hidden).toEqual([])
+  expect(moveToBandLine(layout, { chip: 'model', line: 0 }, 1).layout.band.lines[1].hidden).toEqual([])
+})
+
+test('the line that a chip enters keeps its glyph', () => {
+  const { layout } = moveSelected(DEFAULT_LAYOUT, { chip: 'git_worktree', line: 1 }, 1)
+
+  expect(layout.band.lines[2].chips[0]).toBe('git_worktree')
+  expect(layout.band.lines[2].glyph).toBe('⌁')
+})
+
 test('a band chip does not move into a row', () => {
   expect(moveSelected(DEFAULT_LAYOUT, { chip: 'usage_error', line: 2 }, 1).layout).toEqual(DEFAULT_LAYOUT)
+})
+
+test('a row chip does not move onto a band line', () => {
+  expect(moveSelected(DEFAULT_LAYOUT, { chip: 'name', line: 3 }, -1).layout).toEqual(DEFAULT_LAYOUT)
 })
 
 test('a band line moves down and takes the selection along', () => {
@@ -96,6 +122,10 @@ test('the two drop keys move a chip to the ends of the order and no further', ()
 
   expect(earliest.band.lines[0].drop).toEqual(['cache_age', 'cache', 'effort'])
   expect(step(step(step(earliest, 1), 1), 1).band.lines[0].drop).toEqual(['cache', 'effort', 'cache_age'])
+})
+
+test('a drop key on a pinned chip changes nothing', () => {
+  expect(stepDrop(DEFAULT_LAYOUT, { chip: 'model', line: 0 }, 1).layout).toEqual(DEFAULT_LAYOUT)
 })
 
 test('the pin comes off as the last to leave', () => {
