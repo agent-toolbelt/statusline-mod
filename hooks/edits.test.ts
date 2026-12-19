@@ -43,8 +43,8 @@ test('a step from a chip that left its line starts at the line', () => {
 })
 
 test('Down selects the line below', () => {
-  expect(stepLine(DEFAULT_LAYOUT, CACHE, 1)).toEqual({ chip: null, line: 1 })
-  expect(stepLine(DEFAULT_LAYOUT, { chip: null, line: 4 }, 1)).toEqual({ chip: null, line: 4 })
+  expect(stepLine(CACHE, 1)).toEqual({ chip: null, line: 1 })
+  expect(stepLine({ chip: null, line: 4 }, 1)).toEqual({ chip: null, line: 4 })
 })
 
 test('a chip moves one place later', () => {

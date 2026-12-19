@@ -349,7 +349,7 @@ function glyphSpan(glyph: string): Span {
   return span(`${glyph} `, 'comment')
 }
 
-function lineGlyph(line: LineLayout): Span | null {
+export function lineGlyph(line: LineLayout): Span | null {
   return line.glyph === '' ? null : glyphSpan(line.glyph)
 }
 

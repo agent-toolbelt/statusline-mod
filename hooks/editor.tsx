@@ -18,7 +18,7 @@ import { readEditor, readLayout, updateEditor, writeLayout } from './state.ts'
 type KeyHook = MatchedHook<'ui.key', { readonly component: 'Pane' }>
 type PaneHook = MatchedHook<'ui.render', { readonly component: 'Pane' }>
 
-export const EDITOR_PANE: PaneOpenArgs = { closeOnEscape: true, focus: true, id: 'chips', title: 'Chips' }
+const EDITOR_PANE: PaneOpenArgs = { closeOnEscape: true, focus: true, id: 'chips', title: 'Chips' }
 
 const BAR = { backgroundColor: 'claude', color: 'inverseText' } as const
 const DIM = { dimColor: true } as const
@@ -33,6 +33,8 @@ const EDIT_KEYS: readonly { edit: EditOf; hotkey: string; label: string }[] = [
   { edit: (layout, selection) => stepDrop(layout, selection, 1), hotkey: 'l', label: 'leaves later' },
   { edit: switchPin, hotkey: 'p', label: 'pin' },
 ]
+
+const WIDTH_KEYS = [{ by: -1, hotkey: 'n', label: 'narrower' }, { by: 1, hotkey: 'w', label: 'wider' }] as const
 
 type Arrow = { by: -1 | 1; isAcrossLines: boolean }
 
@@ -110,8 +112,7 @@ async function runArrow($: EngineInterface, arrow: Arrow, isMove: boolean): Prom
     await runEdit($, (layout, selection) => move(layout, selection, by))
     return
   }
-  const step = isAcrossLines ? stepLine : stepStop
-  await select($, (layout, selection) => step(layout, selection, by))
+  await select($, (layout, selection) => (isAcrossLines ? stepLine(selection, by) : stepStop(layout, selection, by)))
 }
 
 async function openField($: EngineInterface): Promise<void> {
@@ -168,8 +169,6 @@ export async function renderEditor($: EngineInterface, e: Parameters<PaneHook>[1
   }
   const picture = buildPicture(layout, editor.width, options.hasUsageLine)
   const { isFocused } = e.props
-  const narrower = stepWidth(editor.width, -1)
-  const wider = stepWidth(editor.width, 1)
   const { Box, Button, Input, Text } = $.ui.resolve(e)
 
   return (
@@ -182,16 +181,17 @@ export async function renderEditor($: EngineInterface, e: Parameters<PaneHook>[1
             <Text>
               <Text {...(isLineSelected && selection.chip === null ? BAR : {})}>{line.heading}</Text>
               {' '}
-              {line.glyph !== '' && <Text color={HEX.comment}>{`${line.glyph} `}</Text>}
+              {line.glyph !== null && <Text color={HEX.comment}>{line.glyph.text}</Text>}
               {line.chips.flatMap((chip, at) => {
                 const isSelected = isLineSelected && selection.chip === chip.name
-                const text = chip.spans.map(part => part.text).join('')
                 const separator = at === 0 ? [] : [<Text color={HEX.comment}>{SEPARATOR.text}</Text>]
-                if (chip.mark === 'hidden') {
-                  return [...separator, <Text {...(isSelected ? BAR : DIM)} strikethrough>{text}</Text>]
-                }
-                if (chip.mark === 'left' || chip.mark === 'off') {
-                  return [...separator, <Text {...(isSelected ? BAR : DIM)}>{text}</Text>]
+                if (chip.mark === 'hidden' || chip.mark === 'left') {
+                  const text = chip.spans.map(part => part.text).join('')
+
+                  return [
+                    ...separator,
+                    <Text {...(isSelected ? BAR : DIM)} strikethrough={chip.mark === 'hidden'}>{text}</Text>,
+                  ]
                 }
                 const parts = chip.spans.map(part => {
                   const color = part.color === null || isSelected ? {} : { color: HEX[part.color] }
@@ -237,22 +237,16 @@ export async function renderEditor($: EngineInterface, e: Parameters<PaneHook>[1
             plain
             onPress={() => inOrder(() => openField($))}
           />
-          <Button
-            dimColor={!isFocused || narrower === editor.width}
-            hotkey="n"
-            key="n"
-            label="narrower"
-            plain
-            onPress={() => inOrder(() => updateEditor($, state => ({ ...state, width: stepWidth(state.width, -1) })))}
-          />
-          <Button
-            dimColor={!isFocused || wider === editor.width}
-            hotkey="w"
-            key="w"
-            label="wider"
-            plain
-            onPress={() => inOrder(() => updateEditor($, state => ({ ...state, width: stepWidth(state.width, 1) })))}
-          />
+          {WIDTH_KEYS.map(({ by, hotkey, label }) => (
+            <Button
+              dimColor={!isFocused || stepWidth(editor.width, by) === editor.width}
+              hotkey={hotkey}
+              key={hotkey}
+              label={label}
+              plain
+              onPress={() => inOrder(() => updateEditor($, state => ({ ...state, width: stepWidth(state.width, by) })))}
+            />
+          ))}
           <Text dimColor>
             {e.surface === 'terminal' ? 'The arrows select and Shift with an arrow moves. ' : ''}Esc closes the pane.
           </Text>

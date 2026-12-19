@@ -1,7 +1,6 @@
-import type { Layout, LineLayout } from '../types/index.d.ts'
+import type { EditorState, Layout, LineLayout } from '../types/index.d.ts'
 
-// line: 0 to 2 a band line from the top, 3 the row of a subagent, 4 the row of a teammate. chip: null for the line.
-export type Selection = { chip: string | null; line: number }
+export type Selection = Pick<EditorState, 'chip' | 'line'>
 export type Edit = { layout: Layout; selection: Selection }
 
 const LINES = [0, 1, 2, 3, 4]
@@ -58,7 +57,7 @@ export function stepStop(layout: Layout, selection: Selection, by: -1 | 1): Sele
   return all[index + by] ?? held
 }
 
-export function stepLine(_layout: Layout, selection: Selection, by: -1 | 1): Selection {
+export function stepLine(selection: Selection, by: -1 | 1): Selection {
   const line = selection.line + by
 
   return LINES.includes(line) ? { chip: null, line } : selection
