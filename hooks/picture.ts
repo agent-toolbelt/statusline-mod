@@ -1,8 +1,10 @@
 import type { Layout, LineLayout } from '../types/index.d.ts'
 import { rowFit } from './agent.ts'
+import type { Selection } from './edits.ts'
+import { cellWidth } from './fit.ts'
 import { fitLayoutLine, lineGlyph, withGlyph } from './lines.ts'
 import type { Chip, Span } from './palette.ts'
-import { span } from './palette.ts'
+import { HEX, SEPARATOR, span } from './palette.ts'
 import { SAMPLE_BAND, SAMPLE_ROW, SAMPLE_USAGE } from './sample.ts'
 
 type Mark = 'hidden' | 'kept' | 'left' | 'missing'
@@ -65,4 +67,78 @@ export function buildPicture(layout: Layout, width: number, hasUsageLine: boolea
     rowLine('Subagent row', rows.subagent),
     rowLine('Teammate row', rows.teammate),
   ]
+}
+
+export type RunPart = { color: string | null; isBold: boolean; text: string }
+
+export type RunLook =
+  | { isSelected: boolean; kind: 'chip'; parts: readonly RunPart[] }
+  | { isSelected: boolean; isStruck: boolean; kind: 'dim' }
+  | { isSelected: boolean; kind: 'heading' }
+  | { color: string | null; kind: 'text' }
+
+export type Run = { cells: number; look: RunLook; stop: Selection | null; text: string }
+
+export type PictureRow = { line: number; runs: readonly Run[] }
+
+// The rows of the five lines from the first, with null for the empty row between two lines.
+export type PictureRows = readonly (PictureRow | null)[]
+
+function textRun(text: string, color: string | null): Run {
+  return { cells: cellWidth(text), look: { color, kind: 'text' }, stop: null, text }
+}
+
+const SEPARATOR_RUN = textRun(SEPARATOR.text, HEX.comment)
+
+function chipLook(chip: PictureChip, isSelected: boolean): RunLook {
+  if (chip.mark === 'hidden' || chip.mark === 'left') {
+    return { isSelected, isStruck: chip.mark === 'hidden', kind: 'dim' }
+  }
+  const parts = chip.spans.map(part => ({
+    color: part.color === null ? null : HEX[part.color],
+    isBold: part.isBold,
+    text: part.text,
+  }))
+
+  return { isSelected, kind: 'chip', parts }
+}
+
+function chipRun(chip: PictureChip, line: number, selection: Selection): Run {
+  const text = chip.spans.map(part => part.text).join('')
+  const isSelected = selection.line === line && selection.chip === chip.name
+
+  return { cells: cellWidth(text), look: chipLook(chip, isSelected), stop: { chip: chip.name, line }, text }
+}
+
+function cellsOf(runs: readonly Run[]): number {
+  return runs.reduce((sum, run) => sum + run.cells, 0)
+}
+
+// The module draws each row as one line that does not wrap, so a chip wider than the width stands on a row of its own,
+// and the client cuts it at the edge.
+function lineRows(picture: PictureLine, line: number, selection: Selection, width: number): PictureRow[] {
+  const { chips, glyph } = picture
+  const heading: Run = {
+    cells: cellWidth(picture.heading),
+    look: { isSelected: selection.line === line && selection.chip === null, kind: 'heading' },
+    stop: { chip: null, line },
+    text: picture.heading,
+  }
+  let row: Run[] = [heading, textRun(' ', null), ...(glyph === null ? [] : [textRun(glyph.text, HEX.comment)])]
+  const rows = [row]
+  for (const [at, chip] of chips.entries()) {
+    const run = chipRun(chip, line, selection)
+    const joined = at === 0 ? [run] : [SEPARATOR_RUN, run]
+    if (cellsOf(row) + cellsOf(joined) <= width) {
+      row.push(...joined)
+    } else {
+      row = [run]
+      rows.push(row)
+    }
+  }
+  return rows.map(runs => ({ line, runs }))
+}
+
+export function pictureRows(picture: readonly PictureLine[], selection: Selection, width: number): PictureRows {
+  return picture.flatMap((line, index) => [...(index === 0 ? [] : [null]), ...lineRows(line, index, selection, width)])
 }
