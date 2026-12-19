@@ -195,21 +195,15 @@ export function placeChip(layout: Layout, selection: Selection, toLine: number, 
   })
 }
 
+// Each step is the move of `j` or `k`, so a row, which `bandLineBy` refuses, stays where it is.
 export function placeBandLine(layout: Layout, selection: Selection, toLine: number): Edit {
-  return editHeld(layout, selection, () => null, line => {
-    if (selection.line > LAST_BAND_LINE) {
-      return null
+  return editHeld(layout, selection, () => null, () => {
+    const by = toLine < selection.line ? -1 : 1
+    let edit: Edit | null = { layout, selection }
+    for (let line = selection.line; edit !== null && line !== toLine; line += by) {
+      edit = moveBandLine(edit.layout, line, by)
     }
-    // The tuple type of `band.lines` holds three lines by place, which a filter and a splice of the array would lose.
-    const [first, second, third] = layout.band.lines
-    const [earlier, later]: [LineLayout, LineLayout] = selection.line === 0
-      ? [second, third]
-      : selection.line === 1 ? [first, third] : [first, second]
-    const lines: Layout['band']['lines'] = toLine === 0
-      ? [line, earlier, later]
-      : toLine === 1 ? [earlier, line, later] : [earlier, later, line]
-
-    return { layout: { ...layout, band: { ...layout.band, lines } }, selection: { chip: null, line: toLine } }
+    return edit
   })
 }
 

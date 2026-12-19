@@ -3,12 +3,12 @@ import { rowFit } from './agent.ts'
 import type { Selection } from './edits.ts'
 import { cellWidth } from './fit.ts'
 import { fitLayoutLine, lineGlyph, withGlyph } from './lines.ts'
-import type { Chip, Span } from './palette.ts'
+import type { Chip, Color, Span } from './palette.ts'
 import { HEX, SEPARATOR, span } from './palette.ts'
 import { SAMPLE_BAND, SAMPLE_ROW, SAMPLE_USAGE } from './sample.ts'
 
 export type Mark = 'hidden' | 'kept' | 'left' | 'missing' | 'off'
-type PictureChip = { mark: Mark; name: string; spans: readonly Span[] }
+type PictureChip = { mark: Mark; name: string; spans: readonly Span[]; text: string }
 export type PictureLine = { chips: PictureChip[]; glyph: Span | null; heading: string; isBandLine: boolean }
 
 type Pool = {
@@ -29,6 +29,9 @@ function namesOf(chips: readonly Chip[]): ReadonlySet<string> {
 const WITH_USAGE: readonly Chip[] = [...SAMPLE_BAND, ...SAMPLE_USAGE]
 const BAND_SAMPLE = byName(WITH_USAGE)
 const ROW_SAMPLE = byName(SAMPLE_ROW)
+const BAND_NAMES = namesOf(SAMPLE_BAND)
+const ROW_NAMES = namesOf(SAMPLE_ROW)
+const USAGE_NAMES = namesOf(WITH_USAGE)
 
 // A layout can name a chip that the sample has none for, such as one that a newer version of the mod put into the
 // shared store. It draws as its name, so that it can still be selected and moved. A hidden chip keeps its place, so
@@ -37,7 +40,7 @@ const ROW_SAMPLE = byName(SAMPLE_ROW)
 // would name the sample width as the cause.
 function pictureChip(
   name: string, line: LineLayout, pool: Pool, fitted: readonly Chip[],
-): PictureChip {
+): Omit<PictureChip, 'text'> {
   const chip = pool.sample.get(name)
   const sampled = chip === undefined ? null : withGlyph(chip, pool.glyphs[name] ?? '').spans
   if (line.hidden.includes(name)) {
@@ -58,7 +61,10 @@ function pictureLine(
   heading: string, line: LineLayout, pool: Pool, fitted: readonly Chip[],
 ): PictureLine {
   return {
-    chips: line.chips.map(name => pictureChip(name, line, pool, fitted)),
+    chips: line.chips.map(name => pictureChip(name, line, pool, fitted)).map(chip => ({
+      ...chip,
+      text: chip.spans.map(part => part.text).join(''),
+    })),
     glyph: lineGlyph(line),
     heading,
     isBandLine: pool.isBandLine,
@@ -70,8 +76,13 @@ function pictureLine(
 export function buildPicture(layout: Layout, width: number, hasUsageLine: boolean): PictureLine[] {
   const { band, rows } = layout
   const drawn = hasUsageLine ? WITH_USAGE : SAMPLE_BAND
-  const bandPool: Pool = { drawn: namesOf(drawn), glyphs: band.glyphs, isBandLine: true, sample: BAND_SAMPLE }
-  const rowPool: Pool = { drawn: namesOf(SAMPLE_ROW), glyphs: rows.glyphs, isBandLine: false, sample: ROW_SAMPLE }
+  const bandPool: Pool = {
+    drawn: hasUsageLine ? USAGE_NAMES : BAND_NAMES,
+    glyphs: band.glyphs,
+    isBandLine: true,
+    sample: BAND_SAMPLE,
+  }
+  const rowPool: Pool = { drawn: ROW_NAMES, glyphs: rows.glyphs, isBandLine: false, sample: ROW_SAMPLE }
   const fitRow = rowFit(SAMPLE_ROW, rows.glyphs)
   const bandLine = (heading: string, line: LineLayout) =>
     pictureLine(heading, line, bandPool, fitLayoutLine(drawn, line, band.glyphs, width))
@@ -110,18 +121,22 @@ export type PointerAct =
   | { act: 'place'; before: string | null; chip: string; line: number; toLine: number }
   | { act: 'select'; chip: string | null; line: number }
 
+function hexOf(color: Color | null): string | null {
+  return color === null ? null : HEX[color]
+}
+
 function textRun(text: string, color: string | null): Run {
   return { cells: cellWidth(text), look: { color, kind: 'text' }, stop: null, text }
 }
 
-const SEPARATOR_RUN = textRun(SEPARATOR.text, HEX.comment)
+const SEPARATOR_RUN = textRun(SEPARATOR.text, hexOf(SEPARATOR.color))
 
 function chipLook(chip: PictureChip, isSelected: boolean): RunLook {
   if (chip.mark === 'hidden' || chip.mark === 'left' || chip.mark === 'off') {
     return { isSelected, isStruck: chip.mark === 'hidden', kind: 'dim' }
   }
   const parts = chip.spans.map(part => ({
-    color: part.color === null ? null : HEX[part.color],
+    color: hexOf(part.color),
     isBold: part.isBold,
     text: part.text,
   }))
@@ -130,7 +145,7 @@ function chipLook(chip: PictureChip, isSelected: boolean): RunLook {
 }
 
 function chipRun(chip: PictureChip, line: number, selection: Selection): Run {
-  const text = chip.spans.map(part => part.text).join('')
+  const { text } = chip
   const isSelected = selection.line === line && selection.chip === chip.name
 
   return { cells: cellWidth(text), look: chipLook(chip, isSelected), stop: { chip: chip.name, line }, text }
@@ -150,7 +165,7 @@ function lineRows(picture: PictureLine, line: number, selection: Selection, widt
     stop: { chip: null, line },
     text: picture.heading,
   }
-  let row: Run[] = [heading, textRun(' ', null), ...(glyph === null ? [] : [textRun(glyph.text, HEX.comment)])]
+  let row: Run[] = [heading, textRun(' ', null), ...(glyph === null ? [] : [textRun(glyph.text, hexOf(glyph.color))])]
   const rows = [row]
   for (const [at, chip] of chips.entries()) {
     const run = chipRun(chip, line, selection)

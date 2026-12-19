@@ -100,6 +100,10 @@ function fieldKey(opens: number): string {
   return `glyph:${opens}`
 }
 
+function lineKey(line: number): string {
+  return `line:${line}`
+}
+
 // The edit starts from the stored layout, because the state can be a tick behind an edit of another session, which an
 // edit from the state would write over. The state takes the edit behind the store, so a write that the store refuses
 // leaves the band and the picture as the store holds them.
@@ -125,7 +129,7 @@ async function select($: EngineInterface, step: (layout: Layout, selection: Sele
 // Only the arrows scroll, because the test kit rejects `$.ui.scroll` and raises no `ui.key`. A scroll behind `select`
 // or `runEdit` would fail each test that presses or clicks them.
 async function showLine($: EngineInterface, line: number): Promise<void> {
-  await $.ui.scroll({ in: EDITOR_PANE.id, to: { key: `line:${line}` } })
+  await $.ui.scroll({ in: EDITOR_PANE.id, to: { key: lineKey(line) } })
 }
 
 async function runArrow($: EngineInterface, arrow: Arrow, isMove: boolean): Promise<void> {
@@ -167,8 +171,12 @@ async function submitGlyph($: EngineInterface, text: string): Promise<void> {
 // An open text field closes with no edit, because it opened with the glyph of another stop, and Enter would write its
 // text to the stop of the act.
 async function runPointer($: EngineInterface, act: PointerAct): Promise<void> {
-  await closeField($)
-  await select($, () => ({ chip: act.act === 'line' ? null : act.chip, line: act.line }))
+  await updateEditor($, state => ({
+    ...state,
+    chip: act.act === 'line' ? null : act.chip,
+    isFieldOpen: false,
+    line: act.line,
+  }))
   if (act.act === 'place') {
     await runEdit($, (layout, selection) => placeChip(layout, selection, act.toLine, act.before))
   } else if (act.act === 'line') {
@@ -250,7 +258,7 @@ export async function renderEditor(
     modulePicture = (
       <Box mono>
         <Box flexDirection="column" gap={1} width={1}>
-          {heights.map((height, line) => <Box height={height} key={`line:${line}`} />)}
+          {heights.map((height, line) => <Box height={height} key={lineKey(line)} />)}
         </Box>
         <Client key="picture" module="./surface.tsx" props={props} />
       </Box>
@@ -265,21 +273,22 @@ export async function renderEditor(
           () => withKeys($, lastDraw, inOrder, () => runPointer($, { act: 'select', chip, line: index }))
 
         return (
-          <Box columnGap={1} flexWrap="wrap" key={`line:${index}`}>
+          <Box columnGap={1} flexWrap="wrap" key={lineKey(index)}>
             <Button
               key={`stop:${index}`}
               label={stopLabel(line.heading, isLineSelected && selection.chip === null, 'kept')}
               onPress={selectOnPress(null)}
             />
-            {line.glyph !== null && <Text color={HEX.comment}>{line.glyph.text}</Text>}
+            {line.glyph !== null && (
+              <Text {...(line.glyph.color === null ? {} : { color: HEX[line.glyph.color] })}>{line.glyph.text}</Text>
+            )}
             {line.chips.map(chip => {
-              const text = chip.spans.map(part => part.text).join('')
               const isSelected = isLineSelected && selection.chip === chip.name
 
               return (
                 <Button
                   key={`stop:${index}:${chip.name}`}
-                  label={stopLabel(text, isSelected, chip.mark)}
+                  label={stopLabel(chip.text, isSelected, chip.mark)}
                   onPress={selectOnPress(chip.name)}
                 />
               )
