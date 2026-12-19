@@ -197,6 +197,7 @@ bar and the dim look show on the terminal: selected, hidden, switched off by `us
 The arrows select on the terminal alone, and the pane follows the selection of the arrows, so the line that an arrow
 selects stays in view on a narrow terminal. In the desktop app, in VS Code and in the mobile app the letter keys of the
 pane take a click or a tap. While the pane does not hold the keyboard, its keys draw dim, and `/chips` gives them back.
+On the terminal a click on a line, a chip or a key of the pane gives them back too, except while the prompt holds text.
 
 ## Colors
 
