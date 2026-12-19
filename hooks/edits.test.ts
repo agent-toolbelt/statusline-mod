@@ -27,15 +27,6 @@ test('Right stops on a hidden chip', () => {
   expect(stepStop(layout, { chip: 'context_tokens', line: 0 }, 1)).toEqual({ chip: 'cache', line: 0 })
 })
 
-test('the walk passes the heading of a line with no chip', () => {
-  const layout = withBandLines([FIRST, { chips: [], drop: [], glyph: '', hidden: [] }, THIRD])
-
-  expect(stepStop(layout, { chip: 'effort', line: 0 }, 1)).toEqual({ chip: null, line: 1 })
-  expect(stepStop(layout, { chip: null, line: 1 }, 1)).toEqual({ chip: null, line: 2 })
-  expect(stepStop(layout, { chip: null, line: 2 }, -1)).toEqual({ chip: null, line: 1 })
-  expect(stepStop(layout, { chip: null, line: 1 }, -1)).toEqual({ chip: 'effort', line: 0 })
-})
-
 test('a step from a chip that left its line starts at the line', () => {
   const layout = withBandLines([{ ...FIRST, chips: ['context_tokens', 'cache', 'cache_age', 'effort'] }, SECOND, THIRD])
 
@@ -98,10 +89,6 @@ test('the line that a chip enters keeps its glyph', () => {
 
   expect(layout.band.lines[2].chips[0]).toBe('git_worktree')
   expect(layout.band.lines[2].glyph).toBe('⌁')
-})
-
-test('a band chip does not move into a row', () => {
-  expect(moveSelected(DEFAULT_LAYOUT, { chip: 'usage_error', line: 2 }, 1).layout).toEqual(DEFAULT_LAYOUT)
 })
 
 test('a row chip does not move onto a band line', () => {

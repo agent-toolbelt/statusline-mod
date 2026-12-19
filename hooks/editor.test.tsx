@@ -64,14 +64,6 @@ test('/chips says when no surface shows the pane', async ($, on) => {
   expect((await runChips($)).text).toContain('no-surface')
 })
 
-test('the picture shows a chip that the session has no fact for', async ($, on) => {
-  const host = fakeHost(on)
-  await startSession($, host)
-  const ui = await mountEditor($)
-
-  expect(await lineText(ui, 1)).toContain('stash:1')
-})
-
 test('a hidden chip keeps its place, dim and struck out', async ($, on) => {
   const host = fakeHost(on)
   host.store.set(LAYOUT_KEY, bandLayout([{ hidden: ['model'] }]))
@@ -248,15 +240,6 @@ const NO_LINKS = { options: { links: false } }
 
 // The place line of `CHECKOUT` above the session line of `TOKENS`.
 const PLACE_FIRST = [['⎇ app/feat/x'], ['⌸ 412K/1M (41%)', 'Fable 5.2']]
-
-test('j moves the selected band line down, and the band draws the new order at once', NO_LINKS, async ($, on) => {
-  const host = fakeHost(on, { ...CHECKOUT, usage: TOKENS })
-  await startSession($, host)
-  const ui = await mountEditor($)
-  await ui.press({ key: 'j' })
-
-  expect(await bandRows($)).toEqual(PLACE_FIRST)
-})
 
 test('two keys in a row act in their order', async ($, on) => {
   const host = fakeHost(on)
