@@ -1,22 +1,29 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { AgentPlace, GitFacts, KeptPlace, PlaceFacts, RemoteLink } from '../types/index.d.ts'
+import type { AgentPlace, GitFacts, KeptPlace, Layout, PlaceFacts, RemoteLink } from '../types/index.d.ts'
 import { agentLevels } from './agent.ts'
 import type { GitDirs } from './git.ts'
 import {
-  commonDirName, detectState, isDefaultBranch, isSubmoduleDir, parseCommonDir, parseDirs, parseGitFile, parseHead,
-  parseRemoteHead, parseStash, parseStatus, parseSubfolder, parseSync, parseUnmerged, remoteNames, resolvePath,
-  topLevelName,
+  commonDirName, detectState, isDefaultBranch, isSubmoduleDir, parseCommit, parseCommonDir, parseDirs, parseGitFile,
+  parseHead, parseNumstat, parseRemoteHead, parseStash, parseStatus, parseSubfolder, parseSync, parseUnmerged,
+  remoteNames, resolvePath, topLevelName,
 } from './git.ts'
-import { readPlace, writeAgents, writePlace } from './state.ts'
+import { isShownOnBand } from './layout.ts'
+import { readLayout, readPlace, writeAgents, writePlace } from './state.ts'
 
 type Fresh = { cwd: string; link: RemoteLink | null }
 type Request = { fresh: Fresh | null; isTrigger: boolean }
 type Lane<T> = { isReading: boolean; pending: T | null }
 
+// `diff.relative` would leave out each changed line outside the session's directory, and a diff driver or a text
+// conversion of the repository would run its program at each read. A git that does not know the setting ignores it
+// under `-c`, where a git that lacks the option `--no-relative` would refuse the call.
+const DIFF_ARGS = ['-c', 'diff.relative=false', 'diff', '--numstat', '--no-ext-diff', '--no-textconv', 'HEAD']
 const DIRS_ARGS = ['rev-parse', '--git-dir', '--git-common-dir', '--show-prefix']
 // A row shows the repository and the branch alone, and one call gives both.
 const LOCATION_ARGS = ['rev-parse', '--abbrev-ref', 'HEAD', '--git-common-dir']
+// `log.showSignature` would put the lines of a signature check in front of the hash.
+const LOG_ARGS = ['log', '-1', '--no-show-signature', '--abbrev=7', '--format=%h%n%ct']
 const STASH_ARGS = ['rev-list', '--walk-reflogs', '--count', 'refs/stash']
 // `all` lists each file of an untracked folder, so the count matches what an add would stage. Counting ahead and
 // behind can be slow on a long divergence, and the sync call has a separate budget for it.
@@ -124,7 +131,14 @@ async function localName(
   return top === null ? null : topLevelName(cwd, top)
 }
 
-type Outputs = { dirs: string | null; stash: string | null; status: string | null; sync: string | null }
+type Outputs = {
+  diff: string | null
+  dirs: string | null
+  log: string | null
+  stash: string | null
+  status: string | null
+  sync: string | null
+}
 
 async function readGit(
   $: EngineInterface, cwd: string, timeoutMs: number, dirs: GitDirs, outputs: Outputs, link: RemoteLink | null,
@@ -136,17 +150,21 @@ async function readGit(
   const hasUnmerged = status === null ? await hasUnmergedIndex($, cwd, timeoutMs) : status.hasUnmerged
   const [trunks, markers] = await Promise.all([remoteTrunks($, dirs.commonDir), entryNames($, dirs.gitDir)])
   const sync = outputs.sync === null ? null : parseSync(outputs.sync)
+  const lines = outputs.diff === null ? null : parseNumstat(outputs.diff)
 
   return {
     ahead: sync?.ahead ?? 0,
     behind: sync?.behind ?? 0,
     branch,
+    commit: outputs.log === null ? null : parseCommit(outputs.log),
     commonDir: dirs.commonDir,
     filesAdded: status?.added ?? 0,
     filesChanged: status?.changed ?? 0,
     filesRemoved: status?.removed ?? 0,
     isLinkedWorktree: dirs.gitDir !== dirs.commonDir,
     isOnDefaultBranch: branch !== null && isDefaultBranch(branch, trunks),
+    linesAdded: lines?.added ?? 0,
+    linesRemoved: lines?.removed ?? 0,
     repoName: link?.name ?? await localName($, cwd, timeoutMs, dirs.commonDir),
     stash: outputs.stash === null ? 0 : parseStash(outputs.stash),
     state: detectState(hasUnmerged, markers),
@@ -169,22 +187,27 @@ function keptPlace(cwd: string, earlier: PlaceFacts | null): KeptPlace | null {
   return git === null || git.branch === null ? null : { branch: git.branch, repoName: git.repoName }
 }
 
+// The default layout hides `git_commit` and `git_lines`, and no line draws the answer of a hidden chip's call, so a
+// read starts the call of each of the two chips only while the layout shows the chip.
 async function collectPlace(
   $: EngineInterface, cwd: string, timeoutMs: number, earlier: PlaceFacts | null, link: RemoteLink | null,
+  layout: Layout,
 ): Promise<PlaceFacts> {
   // A check that fails says nothing of the directory, so it reads as present.
   const isGone = await $.fs.exists(cwd).then(exists => !exists, () => false)
   if (isGone) {
     return { cwd, isMissing: true, kept: keptPlace(cwd, earlier), link }
   }
-  const [dirsOutput, sync, stash, status] = await Promise.all([
+  const [dirsOutput, sync, stash, status, log, diff] = await Promise.all([
     runGit($, cwd, timeoutMs, DIRS_ARGS),
     runGit($, cwd, timeoutMs, SYNC_ARGS),
     runGit($, cwd, timeoutMs, STASH_ARGS),
     runGit($, cwd, timeoutMs, STATUS_ARGS),
+    isShownOnBand(layout, 'git_commit') ? runGit($, cwd, timeoutMs, LOG_ARGS) : null,
+    isShownOnBand(layout, 'git_lines') ? runGit($, cwd, timeoutMs, DIFF_ARGS) : null,
   ])
   const dirs = (dirsOutput === null ? null : parseDirs(cwd, dirsOutput)) ?? await discoverDirs($, resolvePath(cwd, '.'))
-  const outputs = { dirs: dirsOutput, stash, status, sync }
+  const outputs = { diff, dirs: dirsOutput, log, stash, status, sync }
   const git = dirs === null ? null : await readGit($, cwd, timeoutMs, dirs, outputs, link)
 
   return { cwd, git, isMissing: false, link }
@@ -232,10 +255,10 @@ async function readOnce($: EngineInterface, timeoutMs: number, request: Request)
   if (request.isTrigger) {
     await markTriggerStart($).catch(() => undefined)
   }
-  const earlier = await readPlace($)
+  const [earlier, layout] = await Promise.all([readPlace($), readLayout($)])
   const target = request.fresh ?? earlier
   if (target !== null) {
-    await writePlace($, await collectPlace($, target.cwd, timeoutMs, earlier, target.link))
+    await writePlace($, await collectPlace($, target.cwd, timeoutMs, earlier, target.link, layout))
   }
 }
 

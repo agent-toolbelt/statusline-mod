@@ -1,4 +1,4 @@
-import type { GitState, RemoteLink } from '../types/index.d.ts'
+import type { GitCommit, GitState, RemoteLink } from '../types/index.d.ts'
 
 type Status = { added: number; branch: string | null; changed: number; hasUnmerged: boolean; removed: number }
 
@@ -251,4 +251,22 @@ export function topLevelName(cwd: string, output: string): string | null {
 
 export function parseStash(output: string): number {
   return count(output.trim())
+}
+
+// Git prints the committer's time in seconds.
+export function parseCommit(output: string): GitCommit {
+  const [hash = '', time = ''] = output.split(/\r?\n/)
+
+  return { hash, time: count(time) * 1000 }
+}
+
+// A binary file has `-` in place of both counts and adds none.
+export function parseNumstat(output: string): { added: number; removed: number } {
+  const sums = { added: 0, removed: 0 }
+  for (const line of output.split(/\r?\n/)) {
+    const [added = '', removed = ''] = line.split('\t')
+    sums.added += count(added)
+    sums.removed += count(removed)
+  }
+  return sums
 }

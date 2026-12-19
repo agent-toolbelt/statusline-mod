@@ -26,7 +26,7 @@ const ROW: LineLayout = {
 // adds goes into `chips` and `hidden` of its default line, so it starts hidden with a stored layout and without one.
 export const DEFAULT_LAYOUT: Layout = {
   band: {
-    glyphs: { branch: '⎇', context_tokens: '⌸', cwd: '⌂', subfolder: '⌂' },
+    glyphs: { branch: '⎇', context_tokens: '⌸', cwd: '⌂', git_lines: 'Δ', subfolder: '⌂' },
     lines: [
       {
         chips: ['context_tokens', 'cache', 'cache_age', 'model', 'effort', 'session_time'],
@@ -35,10 +35,15 @@ export const DEFAULT_LAYOUT: Layout = {
         hidden: ['session_time'],
       },
       {
-        chips: ['cwd', 'branch', 'git_files', 'git_stash', 'git_sync', 'git_state', 'git_worktree', 'subfolder'],
-        drop: ['subfolder', 'git_worktree', 'git_stash', 'git_sync', 'git_state', 'git_files'],
+        chips: [
+          'cwd', 'branch', 'git_files', 'git_stash', 'git_sync', 'git_state', 'git_worktree', 'subfolder', 'git_commit',
+          'git_lines',
+        ],
+        drop: [
+          'subfolder', 'git_commit', 'git_lines', 'git_worktree', 'git_stash', 'git_sync', 'git_state', 'git_files',
+        ],
         glyph: '',
-        hidden: ['subfolder'],
+        hidden: ['subfolder', 'git_commit', 'git_lines'],
       },
       {
         chips: [
@@ -180,4 +185,9 @@ export function toLayout(value: unknown): Layout {
       teammate: cleanLine(rowLine(rows.teammate, DEFAULT_LAYOUT.rows.teammate)),
     },
   }
+}
+
+// The rule by which `layoutChips` of hooks/lines.ts draws a chip.
+export function isShownOnBand(layout: Layout, chip: string): boolean {
+  return layout.band.lines.some(line => line.chips.includes(chip) && !line.hidden.includes(chip))
 }

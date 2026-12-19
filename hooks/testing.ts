@@ -14,7 +14,7 @@ const CLOCK_START = 1794996200000
 // What `session.authorize` hands out, so a request can be checked for it.
 const HANDLE = 'handle-of-the-session'
 
-export type GitCall = 'dirs' | 'head' | 'stash' | 'status' | 'sync' | 'unmerged'
+export type GitCall = 'diff' | 'dirs' | 'head' | 'log' | 'stash' | 'status' | 'sync' | 'unmerged'
 
 // A text is the output of a call that exits with 0. A call with no answer rejects, as one does that runs out of
 // time or finds no git to run.
@@ -147,9 +147,16 @@ function children(paths: Iterable<string>, dir: string): Set<string> {
   return new Set(below.map(path => path.slice(prefix.length).split('/')[0] ?? ''))
 }
 
-// Each git call by the subcommand and the option that tell it from the others.
+// Each git call by the subcommand and the option that tell it from the others. The call of `git_lines` puts
+// `-c diff.relative=false` where the others hold their subcommand, so its option `--numstat` tells it.
 function gitCall(argv: readonly string[]): GitCall | null {
   const [, command] = argv
+  if (argv.includes('--numstat')) {
+    return 'diff'
+  }
+  if (command === 'log') {
+    return 'log'
+  }
   if (command === 'rev-parse' && argv.includes('--git-dir')) {
     return 'dirs'
   }
@@ -475,6 +482,10 @@ export async function bandChips($: Engine, props: Partial<RenderPropsOf['AbovePr
 // Each read of the place starts with one call for the git directories.
 export function gitReads(host: FakeHost): number {
   return host.runs.filter(run => gitCall(run.argv) === 'dirs').length
+}
+
+export function gitRuns(host: FakeHost, call: GitCall): number {
+  return host.runs.filter(run => gitCall(run.argv) === call).length
 }
 
 // The directory of each location read of an agent's place, oldest first.

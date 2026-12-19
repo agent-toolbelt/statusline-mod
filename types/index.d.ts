@@ -1,4 +1,5 @@
 export type Credential = 'api-key' | 'bearer' | 'none'
+export type GitCommit = { hash: string; time: number }   // the short hash, and the committer's time in milliseconds
 export type GitState = 'cherry-pick' | 'conflict' | 'merge' | 'rebase' | 'revert'
 export type LiveWindow = { percent: number; resetsAt: number | null }
 
@@ -31,12 +32,15 @@ export type GitFacts = {
   ahead: number
   behind: number
   branch: string | null
+  commit: GitCommit | null        // the last commit, null while no layout shows `git_commit` and where git names none
   commonDir: string | null
   filesAdded: number
   filesChanged: number
   filesRemoved: number
   isLinkedWorktree: boolean
   isOnDefaultBranch: boolean
+  linesAdded: number              // the lines of `git_lines`, 0 while no layout shows the chip
+  linesRemoved: number
   repoName: string | null
   stash: number
   state: GitState | null

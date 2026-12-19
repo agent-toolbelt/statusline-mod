@@ -6,7 +6,8 @@ import type { Layout, LineLayout } from '../types/index.d.ts'
 import { DEFAULT_LAYOUT, LAYOUT_KEY } from './layout.ts'
 import type { HostOptions } from './testing.ts'
 import {
-  bandChips, bandRows, contextBreakdown, drawBand, fakeHost, mountBand, runStep, spanColor, startSession, stepUsage,
+  bandChips, bandRows, contextBreakdown, drawBand, fakeHost, gitReads, gitRuns, mountBand, runStep, spanColor,
+  startSession, stepUsage,
 } from './testing.ts'
 
 const TRANSCRIPT = '/projects/app/session.jsonl'
@@ -516,4 +517,57 @@ test('the subfolder starts hidden', NO_LINKS, async ($, on) => {
   await startSession($, host)
 
   expect((await bandRows($))[1]).toEqual(['⎇ app/feat/x'])
+})
+
+// The answer of `git log` for a commit 2 hours and 10 minutes before the clock's start.
+const LAST_COMMIT = 'a1b2c3d\n1794988400\n'
+const SHOWS_COMMIT = bandLayout([{}, { hidden: ['subfolder', 'git_lines'] }])
+const SHOWS_LINES = bandLayout([{}, { hidden: ['subfolder', 'git_commit'] }])
+
+test('the last commit shows its hash and its age', NO_LINKS, async ($, on) => {
+  const host = fakeHost(on, { ...CHECKOUT, git: { ...CHECKOUT.git, log: LAST_COMMIT } })
+  host.store.set(LAYOUT_KEY, SHOWS_COMMIT)
+  await startSession($, host)
+
+  expect((await bandRows($))[1]).toEqual(['⎇ app/feat/x', 'a1b2c3d 2h10m'])
+})
+
+test('the changed lines add up over the files, and a binary file counts none', NO_LINKS, async ($, on) => {
+  const diff = '3\t1\tsrc/a.ts\n1\t0\tsrc/b.ts\n-\t-\tlogo.png\n'
+  const host = fakeHost(on, { ...CHECKOUT, git: { ...CHECKOUT.git, diff } })
+  host.store.set(LAYOUT_KEY, SHOWS_LINES)
+  await startSession($, host)
+
+  expect((await bandRows($))[1]).toEqual(['⎇ app/feat/x', 'Δ +4 -1'])
+})
+
+test('a side with no line draws no part, and no line draws no chip', NO_LINKS, async ($, on) => {
+  const host = fakeHost(on, { ...CHECKOUT, git: { ...CHECKOUT.git, diff: '0\t5\tsrc/a.ts\n' } })
+  host.store.set(LAYOUT_KEY, SHOWS_LINES)
+  await startSession($, host)
+  expect((await bandRows($))[1]).toEqual(['⎇ app/feat/x', 'Δ -5'])
+
+  host.git.diff = ''
+  await host.clock.advance(10000)
+  expect((await bandRows($))[1]).toEqual(['⎇ app/feat/x'])
+})
+
+test('a hidden chip starts no git call', async ($, on) => {
+  const host = fakeHost(on, CHECKOUT)
+  await startSession($, host)
+  await host.clock.advance(10000)
+
+  expect(gitReads(host)).toBe(2)
+  expect(gitRuns(host, 'log')).toBe(0)
+  expect(gitRuns(host, 'diff')).toBe(0)
+})
+
+test('a chip that a layout shows later gets its fact', NO_LINKS, async ($, on) => {
+  const host = fakeHost(on, { ...CHECKOUT, git: { ...CHECKOUT.git, diff: '3\t1\tsrc/a.ts\n', log: LAST_COMMIT } })
+  await startSession($, host)
+  host.store.set(LAYOUT_KEY, SHOWS_COMMIT)
+  await host.clock.advance(20000)
+
+  expect((await bandRows($))[1]).toEqual(['⎇ app/feat/x', 'a1b2c3d 2h10m'])
+  expect(gitRuns(host, 'diff')).toBe(0)
 })

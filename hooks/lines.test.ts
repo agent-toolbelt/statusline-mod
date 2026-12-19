@@ -20,12 +20,15 @@ function gitFacts(known: Partial<GitFacts>): GitFacts {
     ahead: 0,
     behind: 0,
     branch: null,
+    commit: null,
     commonDir: null,
     filesAdded: 0,
     filesChanged: 0,
     filesRemoved: 0,
     isLinkedWorktree: false,
     isOnDefaultBranch: false,
+    linesAdded: 0,
+    linesRemoved: 0,
     repoName: null,
     stash: 0,
     state: null,
@@ -133,8 +136,8 @@ test('a hidden chip leaves before the fit', () => {
 test('the cwd chip shows outside a repository alone', () => {
   const inside = { ...OUTSIDE, git: gitFacts({ branch: 'feat/x', repoName: 'app' }) }
 
-  expect(textOf(drawn(placeChips(OUTSIDE, '/home/u', false), PLACE_LINE), 'cwd')).toBe('⌂ ~/projects/app')
-  expect(textOf(drawn(placeChips(inside, '/home/u', false), PLACE_LINE), 'cwd')).toBeUndefined()
+  expect(textOf(drawn(placeChips(OUTSIDE, '/home/u', false, 0), PLACE_LINE), 'cwd')).toBe('⌂ ~/projects/app')
+  expect(textOf(drawn(placeChips(inside, '/home/u', false, 0), PLACE_LINE), 'cwd')).toBeUndefined()
 })
 
 test('the place line drops in its order', () => {
@@ -151,14 +154,14 @@ test('the place line drops in its order', () => {
     state: 'rebase',
   })
   // `⎇ app/feat/x │ +2 -1 ~3 │ stash:1 │ sync:+1/-2 │ rebase │ gwt` is 61 cells.
-  const chips = placeChips({ ...OUTSIDE, git }, null, false)
+  const chips = placeChips({ ...OUTSIDE, git }, null, false, 0)
 
   expect(composeLine(chips, PLACE_LINE, GLYPHS, 60).map(chip => chip.name))
     .toEqual(['branch', 'git_files', 'git_stash', 'git_sync', 'git_state'])
 })
 
 test('a repository with no readable branch keeps its other chips', () => {
-  const chips = placeChips({ ...OUTSIDE, git: gitFacts({ stash: 1, state: 'merge' }) }, '/home/u', false)
+  const chips = placeChips({ ...OUTSIDE, git: gitFacts({ stash: 1, state: 'merge' }) }, '/home/u', false, 0)
 
   expect(drawn(chips, PLACE_LINE).map(chip => chip.spans.map(part => part.text).join('')))
     .toEqual(['⌂ ~/projects/app', 'stash:1', 'merge'])
@@ -167,9 +170,9 @@ test('a repository with no readable branch keeps its other chips', () => {
 test('a missing directory shows its identity in red', () => {
   const { cwd } = OUTSIDE
   const gone = drawn(placeChips(
-    { cwd, isMissing: true, kept: { branch: 'feat/x', repoName: 'app' }, link: null }, '/home/u', false,
+    { cwd, isMissing: true, kept: { branch: 'feat/x', repoName: 'app' }, link: null }, '/home/u', false, 0,
   ), PLACE_LINE)
-  const bare = drawn(placeChips({ cwd, isMissing: true, kept: null, link: null }, '/home/u', false), PLACE_LINE)
+  const bare = drawn(placeChips({ cwd, isMissing: true, kept: null, link: null }, '/home/u', false, 0), PLACE_LINE)
 
   expect(textOf(gone, 'branch')).toBe('⎇ app/feat/x')
   expect(colorsOf(gone, 'branch')).toEqual(['red'])

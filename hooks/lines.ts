@@ -146,15 +146,19 @@ export function branchChip(
   return { name: 'branch', spans }
 }
 
+function countsChip(name: string, counts: readonly (Span | null)[]): Chip | null {
+  const shown = counts.filter(count => count !== null)
+  const spans = shown.flatMap((count, at) => (at === 0 ? [count] : [span(' '), count]))
+
+  return spans.length === 0 ? null : { name, spans }
+}
+
 function filesChip(git: GitFacts): Chip | null {
-  const counts = [
+  return countsChip('git_files', [
     git.filesAdded > 0 ? span(`+${git.filesAdded}`, 'green') : null,
     git.filesRemoved > 0 ? span(`-${git.filesRemoved}`, 'red') : null,
     git.filesChanged > 0 ? span(`~${git.filesChanged}`, 'amber') : null,
-  ].filter(count => count !== null)
-  const spans = counts.flatMap((count, at) => (at === 0 ? [count] : [span(' '), count]))
-
-  return spans.length === 0 ? null : { name: 'git_files', spans }
+  ])
 }
 
 function stashChip(git: GitFacts): Chip | null {
@@ -188,7 +192,25 @@ function subfolderChip(git: GitFacts): Chip | null {
   return { name: 'subfolder', spans: [span(git.subfolder, 'cyan')] }
 }
 
-export function placeChips(place: PlaceFacts | null, home: string | null, hasLinks: boolean): Chip[] {
+function commitChip(git: GitFacts, now: number): Chip | null {
+  // The state of a session outlives a reload of the mod, so a place that an earlier version wrote lacks the commit, and
+  // the test takes an absent commit as none. The place read at the start that the reload raises writes it.
+  if (git.commit == null) {
+    return null
+  }
+  const age = formatDuration(now - git.commit.time)
+
+  return { name: 'git_commit', spans: [span(`${git.commit.hash} ${age}`, 'comment')] }
+}
+
+function linesChip(git: GitFacts): Chip | null {
+  return countsChip('git_lines', [
+    git.linesAdded > 0 ? span(`+${git.linesAdded}`, 'green') : null,
+    git.linesRemoved > 0 ? span(`-${git.linesRemoved}`, 'red') : null,
+  ])
+}
+
+export function placeChips(place: PlaceFacts | null, home: string | null, hasLinks: boolean, now: number): Chip[] {
   if (place === null) {
     return []
   }
@@ -211,6 +233,7 @@ export function placeChips(place: PlaceFacts | null, home: string | null, hasLin
 
   return [
     identity, filesChip(git), stashChip(git), syncChip(git), stateChip(git), worktreeChip(git), subfolderChip(git),
+    commitChip(git, now), linesChip(git),
   ].filter(chip => chip !== null)
 }
 

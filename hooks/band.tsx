@@ -45,7 +45,7 @@ export async function renderBand(
   // too wide and lose each chip of its drop order.
   const width = Number.isFinite(e.props.bodyColumns) ? e.props.bodyColumns : Infinity
   const usage = usageFacts === null ? [] : usageChips(usageView(usageFacts, facts, env, time, options), time)
-  const chips = [...sessionChips(facts, time), ...placeChips(place, env.home, hasLinks), ...usage]
+  const chips = [...sessionChips(facts, time), ...placeChips(place, env.home, hasLinks, time), ...usage]
   const lines = layout.band.lines
     .map(line => composeLine(chips, line, layout.band.glyphs, width))
     .filter(line => line.length > 0)

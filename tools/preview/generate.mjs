@@ -47,12 +47,15 @@ const place = {
     ahead: 1,
     behind: 2,
     branch: 'feat/x',
+    commit: { hash: 'a1b2c3d', time: NOW - 130 * MINUTE },
     commonDir: '/home/user/projects/app/.git',
     filesAdded: 2,
     filesChanged: 3,
     filesRemoved: 1,
     isLinkedWorktree: true,
     isOnDefaultBranch: false,
+    linesAdded: 120,
+    linesRemoved: 30,
     repoName: 'app',
     stash: 1,
     state: 'rebase',
@@ -181,7 +184,9 @@ function bandLines() {
     { session: session.liveSession, week: session.liveWeek }, usage, email, NOW,
     staleAfterMs(FETCH_INTERVAL_SECONDS),
   )
-  const chips = [...sessionChips(session, NOW), ...placeChips(place, '/home/user', false), ...usageChips(view, NOW)]
+  const chips = [
+    ...sessionChips(session, NOW), ...placeChips(place, '/home/user', false, NOW), ...usageChips(view, NOW),
+  ]
   const { glyphs, lines } = DEFAULT_LAYOUT.band
 
   return lines.map(line => bandRuns(composeLine(chips, line, glyphs, BAND_COLUMNS)))
