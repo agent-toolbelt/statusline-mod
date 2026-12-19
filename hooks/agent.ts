@@ -199,7 +199,8 @@ export function fitAgentRow(
       }
       return shrink(fitted, chips.find(chip => chip.name === 'name'), glyphs['name'] ?? '', over, NAME_FLOOR, false)
     }
-    if (!laid.some(chip => chip.name === 'description') || !repeatsDescription(chips)) {
+    const showsBoth = ['activity', 'description'].every(name => laid.some(chip => chip.name === name))
+    if (!showsBoth || !repeatsDescription(chips)) {
       return fit(laid)
     }
     const fitted = fit(laid.filter(chip => chip.name !== 'activity'))

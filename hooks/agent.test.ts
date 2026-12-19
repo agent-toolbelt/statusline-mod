@@ -133,6 +133,14 @@ test('the activity is left out of a row whose description reads the same', () =>
   expect(textOf(narrow, 'activity')).toBe('Check the pars…')
 })
 
+test('a chip that drops ahead of the description stays out of a row that hides the activity', () => {
+  const repeated = row({ description: 'Check the parser', label: 'Check the parser', name: 'reviewer' })
+  const line = subagent({ drop: ['status', 'description'], hidden: ['activity'] })
+
+  // The row is 37 cells wide, and 27 without the status.
+  expect(names(fitAgentRow(agentChips(repeated, null, NOW), line, GLYPHS, 26))).toEqual(['name'])
+})
+
 test('the type leaves before the activity loses a cell', () => {
   const chips = agentChips(FULL, null, NOW)
   expect(agentBody(fitAgentRow(chips, SUBAGENT, GLYPHS, 123), false)).toBe(
