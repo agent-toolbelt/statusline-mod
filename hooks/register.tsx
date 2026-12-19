@@ -5,7 +5,7 @@ import type {
 import type { EnvFacts, LiveWindow, RemoteLink, SessionFacts } from '../types/index.d.ts'
 import { renderBand } from './band.tsx'
 import { refreshAgents, refreshOnTrigger, refreshPlace } from './collect.ts'
-import { openEditor, renderEditor } from './editor.tsx'
+import { closeField, keyInEditor, openEditor, renderEditor } from './editor.tsx'
 import type { EnvVars } from './environment.ts'
 import { configPath, hasColor, hasTerminalLinks, homeDir, isCustomEndpoint } from './environment.ts'
 import { dropMeasured, usageRound } from './fetch.ts'
@@ -314,6 +314,17 @@ export const register: Register = (on, userConfig) => {
   })
 
   on('command.run', { command: 'chips' }, $ => openEditor($))
+
+  on('ui.key', { component: 'Pane', requestId: 'chips', key: ['escape'] }, ($, e, next) => keyInEditor($, e, next))
+
+  // A person can close the pane with an open field, by its close mark or by ctrl+x x, and without this close of the
+  // field the next `/chips` would draw the field in the place of the keys.
+  on('ui.close', { id: 'chips' }, async ($, e, next) => {
+    const result = await next(e)
+    void closeField($).catch(() => undefined)
+
+    return result
+  })
 
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => renderBand($, e, next, options))
   on('ui.render', { component: 'AgentRow' }, ($, e, next) => renderAgentRow($, e, next, options))

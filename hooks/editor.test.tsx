@@ -2,8 +2,8 @@ import { expect, test } from 'claude-code/testing'
 import type { FoundElement } from 'claude-code/testing'
 
 import type { Layout } from '../types/index.d.ts'
-import { DEFAULT_LAYOUT, LAYOUT_KEY } from './layout.ts'
-import { bandLayout, fakeHost, mountEditor, runChips, startSession } from './testing.ts'
+import { DEFAULT_LAYOUT, LAYOUT_KEY, toLayout } from './layout.ts'
+import { bandChips, bandLayout, fakeHost, mountEditor, runChips, startSession, TOKENS } from './testing.ts'
 
 type Editor = Awaited<ReturnType<typeof mountEditor>>
 
@@ -24,6 +24,19 @@ async function narrow(ui: Editor, presses: number): Promise<void> {
   for (let press = 0; press < presses; press += 1) {
     await ui.press({ key: 'n' })
   }
+}
+
+// The text field of the pane. A pane that draws none fails the test.
+async function field(ui: Editor): Promise<{ key: string; value: unknown }> {
+  const found = await ui.find({ type: 'Input' })
+  if (found?.key === undefined) {
+    throw new Error('The pane draws no text field')
+  }
+  return { key: found.key, value: found.props['value'] }
+}
+
+async function submit(ui: Editor, text: string): Promise<void> {
+  await ui.input({ key: (await field(ui)).key, text })
 }
 
 test('/chips opens the pane with the keyboard and with Esc as its close', async ($, on) => {
@@ -144,4 +157,60 @@ test('the pane draws on each surface', async ($, on) => {
     expect((await ui.find({ type: 'Text', text: /^Fable 5\.2$/ }))?.text, surface).toBe('Fable 5.2')
     await ui.unmount()
   }
+})
+
+test('the text of the field becomes the glyph of the selected line, and the band draws it at once', async ($, on) => {
+  const host = fakeHost(on, { usage: TOKENS })
+  await startSession($, host)
+  const ui = await mountEditor($)
+  await ui.press({ key: 'g' })
+  await submit(ui, '»')
+
+  expect((await bandChips($))[0]).toBe('» ⌸ 412K/1M (41%)')
+  expect(await ui.find({ type: 'Input' })).toBeUndefined()
+})
+
+test('the field holds the present glyph', async ($, on) => {
+  const host = fakeHost(on)
+  host.store.set(LAYOUT_KEY, bandLayout([{ glyph: '»' }]))
+  await startSession($, host)
+  const ui = await mountEditor($)
+  await ui.press({ key: 'g' })
+
+  expect((await field(ui)).value).toBe('»')
+})
+
+test('each open of the field draws a new field', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  const ui = await mountEditor($)
+  await ui.press({ key: 'g' })
+  const first = (await field(ui)).key
+  await submit(ui, '»')
+  await ui.press({ key: 'g' })
+
+  expect((await field(ui)).key).not.toBe(first)
+})
+
+test('an edit keeps what another session stored', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  host.store.set(LAYOUT_KEY, bandLayout([{ hidden: ['effort'] }]))
+  const ui = await mountEditor($)
+  await ui.press({ key: 'g' })
+  await submit(ui, '»')
+
+  expect(toLayout(host.store.get(LAYOUT_KEY)).band.lines[0]).toMatchObject({ glyph: '»', hidden: ['effort'] })
+})
+
+test('a write that the store refuses leaves the band as it was', async ($, on) => {
+  const host = fakeHost(on, { usage: TOKENS })
+  await startSession($, host)
+  const ui = await mountEditor($)
+  await ui.press({ key: 'g' })
+  const { key } = await field(ui)
+  host.refusedStoreWrites = 1
+
+  await expect(ui.input({ key, text: '»' })).rejects.toThrow('store.set')
+  expect((await bandChips($))[0]).toBe('⌸ 412K/1M (41%)')
 })

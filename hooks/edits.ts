@@ -209,6 +209,16 @@ export function setGlyph(layout: Layout, selection: Selection, glyph: string): E
   )
 }
 
+export function glyphOf(layout: Layout, selection: Selection): string {
+  const { chip, line } = selection
+  if (chip === null) {
+    return lineOf(layout, line).glyph
+  }
+  const glyphs = line <= LAST_BAND_LINE ? layout.band.glyphs : layout.rows.glyphs
+
+  return glyphs[chip] ?? ''
+}
+
 export function stepWidth(width: number, by: -1 | 1): number {
   return Math.min(Math.max(width + WIDTH_STEP * by, NARROWEST), WIDEST)
 }

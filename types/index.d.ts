@@ -102,6 +102,8 @@ export type Layout = {
 
 export type EditorState = {
   chip: string | null   // the selected chip of the line, null for the line itself
+  fieldOpens: number    // the opens of the glyph field so far, which key each field anew
+  isFieldOpen: boolean
   line: number          // 0 to 2 a line of the band from the top, 3 the row of a subagent, 4 the row of a teammate
   width: number         // the sample width in cells
 }

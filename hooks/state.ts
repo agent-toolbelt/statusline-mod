@@ -54,7 +54,7 @@ const UNREAD_LAYOUT: Layout = {
 
 const EMPTY_AGENTS: AgentFacts = { levels: {}, places: {} }
 
-const EMPTY_EDITOR: EditorState = { chip: null, line: 0, width: WIDEST }
+const EMPTY_EDITOR: EditorState = { chip: null, fieldOpens: 0, isFieldOpen: false, line: 0, width: WIDEST }
 
 const AGENTS = { plugin: 'statusline-mod', key: 'agents' } as const
 const EDITOR = { plugin: 'statusline-mod', key: 'editor' } as const

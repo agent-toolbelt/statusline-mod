@@ -286,6 +286,8 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
     host.opens.push({ closeOnEscape: e.closeOnEscape === true, focus: e.focus === true, id: e.id })
     return { value: host.placement }
   })
+  // The ring moves onto an element that the mod drew, and a hook that names no plugin hears the test's own alone.
+  on('ui.focus', { plugin: '*' }, () => ({}))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.measure', (_, e) => ({ changed: [...e.changed] }))
   on('classic.SessionStart', () => ({}))
