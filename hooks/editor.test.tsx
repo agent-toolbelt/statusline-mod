@@ -427,6 +427,25 @@ test('a release outside the picture changes nothing', async ($, on) => {
   expect(toLayout(host.store.get(LAYOUT_KEY)).band.lines[0].hidden).toEqual(['session_time', 'effort'])
 })
 
+test('a release moves the chip on the last row of the window and not below it', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  // The first line and the space below it take three rows, so `Line 2` stands on the last row of the window and
+  // `sync:+1/-2` on the first row below it.
+  const ui = await mountEditor($, 'terminal', { bodyColumns: 60, scroll: { bodyRows: 4, offset: 0 } })
+  const rows = await layOut(ui)
+  await drag(ui, cellOf(rows, 'high'), cellOf(rows, 'sync:+1/-2'))
+
+  expect(host.store.has(LAYOUT_KEY)).toBe(false)
+
+  await drag(ui, cellOf(rows, 'high'), cellOf(rows, 'Line 2'))
+
+  expect(toLayout(host.store.get(LAYOUT_KEY)).band.lines[1].chips).toEqual([
+    'cwd', 'branch', 'git_files', 'git_stash', 'git_sync', 'git_state', 'git_worktree', 'subfolder', 'git_commit',
+    'git_lines', 'effort',
+  ])
+})
+
 const KEYS_OPEN = { closeOnEscape: true, focus: true, id: 'chips' }
 
 test('a click gives the pane the keys where it drew without them', async ($, on) => {
