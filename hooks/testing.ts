@@ -405,7 +405,7 @@ export function contextBreakdown(rawMaxTokens: number): SessionContextBreakdown 
   }
 }
 
-export type Step ={ agentId?: string; durationMs?: number; effort?: 'high' | 'low'; usage: TurnUsage | null }
+export type Step = { agentId?: string; durationMs?: number; effort?: 'high' | 'low'; usage: TurnUsage | null }
 
 export async function runStep($: Engine, host: FakeHost, step: Step): Promise<TurnStepResult> {
   host.steps.push({ durationMs: step.durationMs ?? 0, usage: step.usage })
