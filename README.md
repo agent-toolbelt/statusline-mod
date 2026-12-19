@@ -184,7 +184,8 @@ teammates share the glyphs of their chips. A key that changes nothing for the se
 
 The editor writes each edit to the plugin's store, a JSON file under Claude Code's configuration directory, so one
 layout holds for each session and each project of that directory. The status line and the agent rows draw each edit at
-once, and each other session draws it within 10 seconds.
+once, and each other session draws it within 10 seconds. A `git_commit` or a `git_lines` that an edit shows draws later,
+with the next read of the session's directory, within 10 seconds after the session draws the edit.
 
 The arrows select on the terminal alone. In the desktop app, in VS Code and in the mobile app the letter keys of the
 pane take a click or a tap, and the selection stays on the line that it starts on, the first line of the status line,

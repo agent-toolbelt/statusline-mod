@@ -13,11 +13,13 @@ const DAY = 1440 * MINUTE
 const SAMPLE_NOW = Date.UTC(2026, 0, 21, 9)
 const HOME = '/home/user'
 const DIRECTORY = '/home/user/projects/app'
+const STARTED_AT = SAMPLE_NOW - 130 * MINUTE
 
 const SESSION: SessionFacts = {
   cacheCreation: 2000,
   cacheRead: 97000,
   cacheTtlMs: 5 * MINUTE,
+  compactWindow: 1000000,
   contextPercent: 41,
   contextTokens: 412000,
   contextWindow: 1000000,
@@ -27,6 +29,7 @@ const SESSION: SessionFacts = {
   liveSession: null,
   liveWeek: null,
   model: 'claude-fable-5-2',
+  startedAt: STARTED_AT,
 }
 
 const PLACE: PlaceFacts = {
@@ -35,15 +38,19 @@ const PLACE: PlaceFacts = {
     ahead: 1,
     behind: 2,
     branch: 'feat/x',
+    commit: { hash: 'a1b2c3d', time: STARTED_AT },
     commonDir: `${DIRECTORY}/.git`,
     filesAdded: 2,
     filesChanged: 3,
     filesRemoved: 1,
     isLinkedWorktree: true,
     isOnDefaultBranch: false,
+    linesAdded: 120,
+    linesRemoved: 30,
     repoName: 'app',
     stash: 1,
     state: 'rebase',
+    subfolder: 'hooks/',
     webUrl: null,
   },
   isMissing: false,
@@ -63,7 +70,7 @@ const USAGE: UsageView = {
 const AGENT: AgentRow = {
   contextWindowSize: 1000000,
   cwd: `${HOME}/projects/app-fix-login`,
-  description: 'Find callers',
+  description: 'Check the parser',
   effort: 'medium',
   label: 'Read files',
   model: 'claude-sonnet-5-5',
@@ -78,8 +85,8 @@ const AGENT: AgentRow = {
 // repository. The rows take `cwd` from a folder location in the same way.
 export const SAMPLE_BAND: readonly Chip[] = [
   ...sessionChips(SESSION, SAMPLE_NOW),
-  ...placeChips(PLACE, HOME, false),
-  ...placeChips({ cwd: DIRECTORY, git: null, isMissing: false, link: null }, HOME, false),
+  ...placeChips(PLACE, HOME, false, SAMPLE_NOW),
+  ...placeChips({ cwd: DIRECTORY, git: null, isMissing: false, link: null }, HOME, false, SAMPLE_NOW),
 ]
 
 export const SAMPLE_USAGE: readonly Chip[] = usageChips(USAGE, SAMPLE_NOW)

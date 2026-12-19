@@ -209,8 +209,9 @@ names it, so it can stand on any of the three lines. Each pool has a map of chip
 The plugin's store, a JSON file under the client's configuration directory, holds the layout under the key `layout`. One
 layout thus holds for each session and each project of that directory. The command `/chips` opens the
 [chip editor](../README.md#the-chip-editor), which changes the layout. The editor writes the key at each edit, its own
-session draws the edit at once, and each other session draws it within 10 seconds. While the key holds no layout, the
-mod draws the default layout:
+session draws the edit at once, and each other session draws it within 10 seconds. A `git_commit` or a `git_lines` that
+an edit shows draws later, with the next read of the session's directory, within 10 seconds after the session draws the
+edit. While the key holds no layout, the mod draws the default layout:
 
 ```json
 {
