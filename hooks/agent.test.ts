@@ -127,8 +127,9 @@ test('the activity is left out of a row whose description reads the same', () =>
   expect(names(fitAgentRow(summarized, shown, GLYPHS, Infinity)))
     .toEqual(['name', 'status', 'activity', 'description'])
 
-  // The row of the name, the status and the description is 37 cells wide.
-  const narrow = fitAgentRow(chips, shown, GLYPHS, 36)
+  // The row of the name, the status and the description is 37 cells wide. With the activity first in `drop`, a fit
+  // that started again from the whole row of 56 cells would take the activity out whole.
+  const narrow = fitAgentRow(chips, subagent({ drop: ['activity', 'description'], hidden: [] }), GLYPHS, 36)
   expect(names(narrow)).toEqual(['name', 'status', 'activity'])
   expect(textOf(narrow, 'activity')).toBe('Check the pars…')
 })
