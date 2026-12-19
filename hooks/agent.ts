@@ -181,10 +181,10 @@ function repeatsDescription(chips: readonly Chip[]): boolean {
 // stub, and it leaves. The type, the place, the status and each figure are one value, which reads only whole, so each
 // leaves at its turn. The description leaves whole at its turn too. The name says which agent a row belongs to: it
 // stays, and it is cut only once the order of drops is used up.
-export function fitAgentRow(
-  chips: readonly Chip[], line: LineLayout, glyphs: Readonly<Record<string, string>>, budget: number,
-): Chip[] {
-  return composeLine(chips, line, glyphs, budget, (laid, width, drop) => {
+export function rowFit(
+  chips: readonly Chip[], glyphs: Readonly<Record<string, string>>,
+): (laid: readonly Chip[], width: number, drop: readonly string[]) => Chip[] {
+  return (laid, width, drop) => {
     const fit = (start: readonly Chip[]): Chip[] => {
       let fitted = start
       let over = lineWidth(fitted) - width
@@ -211,7 +211,13 @@ export function fitAgentRow(
     return fitted.some(chip => chip.name === 'description')
       ? fitted
       : fit(laid.filter(chip => chip.name !== 'description'))
-  })
+  }
+}
+
+export function fitAgentRow(
+  chips: readonly Chip[], line: LineLayout, glyphs: Readonly<Record<string, string>>, budget: number,
+): Chip[] {
+  return composeLine(chips, line, glyphs, budget, rowFit(chips, glyphs))
 }
 
 export function agentBody(chips: readonly Chip[], hasColor: boolean): string {

@@ -360,12 +360,19 @@ function withLineGlyph(chips: readonly Chip[], glyph: Span | null): Chip[] {
   return glyph === null || first === undefined ? [...chips] : [{ ...first, spans: [glyph, ...first.spans] }, ...rest]
 }
 
-export function composeLine(
+export function fitLayoutLine(
   chips: readonly Chip[], line: LineLayout, glyphs: Readonly<Record<string, string>>, maxWidth: number,
   fit: (laid: readonly Chip[], width: number, drop: readonly string[]) => Chip[] = fitLine,
 ): Chip[] {
   const glyph = lineGlyph(line)
   const width = glyph === null ? maxWidth : maxWidth - cellWidth(glyph.text)
 
-  return withLineGlyph(fit(layoutChips(chips, line, glyphs), width, line.drop), glyph)
+  return fit(layoutChips(chips, line, glyphs), width, line.drop)
+}
+
+export function composeLine(
+  chips: readonly Chip[], line: LineLayout, glyphs: Readonly<Record<string, string>>, maxWidth: number,
+  fit?: (laid: readonly Chip[], width: number, drop: readonly string[]) => Chip[],
+): Chip[] {
+  return withLineGlyph(fitLayoutLine(chips, line, glyphs, maxWidth, fit), lineGlyph(line))
 }
