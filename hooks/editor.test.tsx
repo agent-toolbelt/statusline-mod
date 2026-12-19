@@ -182,6 +182,23 @@ test('the field holds the present glyph', async ($, on) => {
   expect((await field(ui)).value).toBe('»')
 })
 
+test('the field of a selected chip holds the glyph of the chip', async ($, on) => {
+  const host = fakeHost(on)
+  // The kit raises no `ui.key`, so the editor state starts with the selection that Right leaves on the first line, and
+  // each read after the mod's first write gets the state as the mod wrote it.
+  const selected = { chip: 'context_tokens', fieldOpens: 0, isFieldOpen: false, line: 0, width: 160 }
+  on('state.get', { plugin: 'statusline-mod', key: 'editor' }, async (_, e, next) => {
+    const read = await next(e)
+
+    return read.value?.value === undefined ? { value: { value: selected, version: 0 } } : read
+  })
+  await startSession($, host)
+  const ui = await mountEditor($)
+  await ui.press({ key: 'g' })
+
+  expect((await field(ui)).value).toBe('⌸')
+})
+
 test('each open of the field draws a new field', async ($, on) => {
   const host = fakeHost(on)
   await startSession($, host)
