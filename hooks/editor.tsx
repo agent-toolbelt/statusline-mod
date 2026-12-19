@@ -122,14 +122,21 @@ async function select($: EngineInterface, step: (layout: Layout, selection: Sele
   })
 }
 
+// Only the arrows scroll, because the test kit rejects `$.ui.scroll` and raises no `ui.key`. A scroll behind `select`
+// or `runEdit` would fail each test that presses or clicks them.
+async function showLine($: EngineInterface, line: number): Promise<void> {
+  await $.ui.scroll({ in: EDITOR_PANE.id, to: { key: `line:${line}` } })
+}
+
 async function runArrow($: EngineInterface, arrow: Arrow, isMove: boolean): Promise<void> {
   const { by, isAcrossLines } = arrow
   if (isMove) {
     const move = isAcrossLines ? moveToBandLine : moveSelected
     await runEdit($, (layout, selection) => move(layout, selection, by))
-    return
+  } else {
+    await select($, (layout, selection) => (isAcrossLines ? stepLine(selection, by) : stepStop(layout, selection, by)))
   }
-  await select($, (layout, selection) => (isAcrossLines ? stepLine(selection, by) : stepStop(layout, selection, by)))
+  await showLine($, (await readEditor($)).line)
 }
 
 async function openField($: EngineInterface): Promise<void> {
