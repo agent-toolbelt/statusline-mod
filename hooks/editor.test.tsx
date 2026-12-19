@@ -28,7 +28,7 @@ async function narrow(ui: Editor, presses: number): Promise<void> {
   }
 }
 
-// The text field of the pane. A pane that draws none fails the test.
+// A pane that draws no field fails the test, so a check that the field's key changed cannot pass on a missing field.
 async function field(ui: Editor): Promise<{ key: string; value: unknown }> {
   const found = await ui.find({ type: 'Input' })
   if (found?.key === undefined) {
