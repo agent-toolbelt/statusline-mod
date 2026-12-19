@@ -126,8 +126,8 @@ async function select($: EngineInterface, step: (layout: Layout, selection: Sele
   })
 }
 
-// Only the arrows scroll, because the test kit rejects `$.ui.scroll` and raises no `ui.key`. A scroll behind `select`
-// or `runEdit` would fail each test that presses or clicks them.
+// Only the arrows scroll, because the test kit rejects `$.ui.scroll` and raises no `ui.key`. A scroll behind `runEdit`
+// or `runPointer` would fail each test of a press or a click.
 async function showLine($: EngineInterface, line: number): Promise<void> {
   await $.ui.scroll({ in: EDITOR_PANE.id, to: { key: lineKey(line) } })
 }
