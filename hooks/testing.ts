@@ -98,6 +98,9 @@ export type FakeHost = {
   git: GitAnswers
   // How many times the mod asked for the handle of the session's credential.
   handleAsks: number
+  // How long the next read of the stored layout waits for the clock. That read answers the value that the store held
+  // when it started, so a test can write the store while a read is under way, and it sets the field back to 0.
+  heldLayoutReadMs: number
   // How many times the mod read the agent list.
   listReads: number
   // What `session.model` answers, read at each call.
@@ -213,6 +216,7 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
     files: { ...options.files },
     git: { ...options.git },
     handleAsks: 0,
+    heldLayoutReadMs: 0,
     listReads: 0,
     model: options.model ?? 'claude-fable-5-2',
     opens: [],
@@ -244,7 +248,7 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
   })
 
   // The engine keeps a value as JSON, so a reader never holds the object that the writer passed.
-  on('store.get', (_, e) => {
+  on('store.get', async (_, e) => {
     if (e.key === LAYOUT_KEY && host.refusedLayoutReads > 0) {
       host.refusedLayoutReads -= 1
       throw new Error('no store call')
@@ -253,7 +257,13 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
       host.refusedStoreReads -= 1
       throw new Error('no store call')
     }
-    return { value: host.store.get(e.key) }
+    const value = host.store.get(e.key)
+    const heldMs = e.key === LAYOUT_KEY ? host.heldLayoutReadMs : 0
+    if (heldMs > 0) {
+      host.heldLayoutReadMs = 0
+      await clock.sleep(heldMs)
+    }
+    return { value }
   })
   on('store.set', (_, e) => {
     if (host.refusedStoreWrites > 0) {

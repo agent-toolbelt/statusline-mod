@@ -76,6 +76,22 @@ const place = atom(PLACE, null)
 const session = atom(SESSION, EMPTY_SESSION)
 const usage = atom(USAGE, EMPTY_USAGE)
 
+export type Order = <T>(run: () => Promise<T>) => Promise<T>
+
+// The acts of the editor and the reads of the stored layout run one at a time, so a press reads the selection that the
+// press before it left, and a tick's read cannot write the layout from before an edit over the edit. A run that rejects
+// rejects to its caller alone, and the next run still starts.
+export function makeOrder(): Order {
+  let settled: Promise<unknown> = Promise.resolve()
+
+  return <T>(run: () => Promise<T>): Promise<T> => {
+    const result = settled.then(run)
+    settled = result.then(() => undefined, () => undefined)
+
+    return result
+  }
+}
+
 // Each write draws the band again, so a value that the state holds already is not written. A read that fails says
 // nothing of the held value, and the write goes ahead.
 async function isHeld<T>(held: Promise<T>, value: T): Promise<boolean> {

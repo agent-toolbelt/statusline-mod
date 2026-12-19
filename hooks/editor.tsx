@@ -2,12 +2,17 @@ import type { CommandRunResult, EngineInterface, MatchedHook, PaneOpenArgs, UiKe
 
 import type { Layout } from '../types/index.d.ts'
 import type { Edit, Selection } from './edits.ts'
-import { glyphOf, heldSelection, lineOf, setGlyph, stepWidth } from './edits.ts'
+import {
+  glyphOf, heldSelection, lineOf, moveSelected, moveToBandLine, setGlyph, stepDrop, stepLine, stepStop, stepWidth,
+  switchHidden, switchPin,
+} from './edits.ts'
+import { isSame } from './json.ts'
 import { LAYOUT_KEY, toLayout } from './layout.ts'
 import type { Options } from './options.ts'
 import { HEX, SEPARATOR } from './palette.ts'
 import type { PictureLine } from './picture.ts'
 import { buildPicture } from './picture.ts'
+import type { Order } from './state.ts'
 import { readEditor, readLayout, updateEditor, writeLayout } from './state.ts'
 
 type KeyHook = MatchedHook<'ui.key', { readonly component: 'Pane' }>
@@ -17,6 +22,27 @@ export const EDITOR_PANE: PaneOpenArgs = { closeOnEscape: true, focus: true, id:
 
 const BAR = { backgroundColor: 'claude', color: 'inverseText' } as const
 const DIM = { dimColor: true } as const
+
+type EditOf = (layout: Layout, selection: Selection) => Edit
+
+const EDIT_KEYS: readonly { edit: EditOf; hotkey: string; label: string }[] = [
+  { edit: (layout, selection) => moveSelected(layout, selection, -1), hotkey: 'k', label: 'earlier' },
+  { edit: (layout, selection) => moveSelected(layout, selection, 1), hotkey: 'j', label: 'later' },
+  { edit: switchHidden, hotkey: 'h', label: 'hide' },
+  { edit: (layout, selection) => stepDrop(layout, selection, -1), hotkey: 'e', label: 'leaves sooner' },
+  { edit: (layout, selection) => stepDrop(layout, selection, 1), hotkey: 'l', label: 'leaves later' },
+  { edit: switchPin, hotkey: 'p', label: 'pin' },
+]
+
+type Arrow = { by: -1 | 1; isAcrossLines: boolean }
+
+// Left and Right walk the stops of the picture, Up and Down go from line to line.
+const ARROWS: Readonly<Record<string, Arrow>> = {
+  down: { by: 1, isAcrossLines: true },
+  left: { by: -1, isAcrossLines: false },
+  right: { by: 1, isAcrossLines: false },
+  up: { by: -1, isAcrossLines: true },
+}
 
 export async function openEditor($: EngineInterface): Promise<CommandRunResult> {
   const opened = await $.ui.open(EDITOR_PANE)
@@ -59,13 +85,34 @@ function fieldKey(opens: number): string {
 // The edit starts from the stored layout, because the state can be a tick behind an edit of another session, which an
 // edit from the state would write over. The state takes the edit behind the store, so a write that the store refuses
 // leaves the band and the picture as the store holds them.
-async function runEdit($: EngineInterface, edit: (layout: Layout, selection: Selection) => Edit): Promise<void> {
+async function runEdit($: EngineInterface, edit: EditOf): Promise<void> {
   const [stored, editor] = await Promise.all([$.store.get(LAYOUT_KEY), readEditor($)])
   const next = edit(toLayout(stored), { chip: editor.chip, line: editor.line })
   const layout = toLayout(next.layout)
   await $.store.set(LAYOUT_KEY, layout)
   await writeLayout($, layout)
   await updateEditor($, state => ({ ...state, chip: next.selection.chip, line: next.selection.line }))
+}
+
+// A selection steps over the state's layout, which the picture draws, so an arrow selects a stop that the person sees.
+async function select($: EngineInterface, step: (layout: Layout, selection: Selection) => Selection): Promise<void> {
+  const layout = await readLayout($)
+  await updateEditor($, state => {
+    const next = step(layout, { chip: state.chip, line: state.line })
+
+    return { ...state, chip: next.chip, line: next.line }
+  })
+}
+
+async function runArrow($: EngineInterface, arrow: Arrow, isMove: boolean): Promise<void> {
+  const { by, isAcrossLines } = arrow
+  if (isMove) {
+    const move = isAcrossLines ? moveToBandLine : moveSelected
+    await runEdit($, (layout, selection) => move(layout, selection, by))
+    return
+  }
+  const step = isAcrossLines ? stepLine : stepStop
+  await select($, (layout, selection) => step(layout, selection, by))
 }
 
 async function openField($: EngineInterface): Promise<void> {
@@ -89,22 +136,37 @@ async function submitGlyph($: EngineInterface, text: string): Promise<void> {
 }
 
 // Esc in an open field closes the field and leaves the pane open. With the field closed, Esc goes on to the client,
-// whose `closeOnEscape` closes the pane. The client waits 50 ms for the answer, so the field closes behind it.
+// whose `closeOnEscape` closes the pane. An arrow with Ctrl or Meta goes on, and so does each arrow in an open field,
+// which moves the cursor of the field. The client waits 50 ms for the answer, so each act runs behind it.
 export async function keyInEditor(
-  $: EngineInterface, e: Parameters<KeyHook>[1], next: Parameters<KeyHook>[2],
+  $: EngineInterface, e: Parameters<KeyHook>[1], next: Parameters<KeyHook>[2], inOrder: Order,
 ): Promise<UiKeyResult> {
   const { isFieldOpen } = await readEditor($)
-  if (!isFieldOpen) {
+  if (e.key === 'escape') {
+    if (!isFieldOpen) {
+      return next(e)
+    }
+    void inOrder(() => closeField($)).catch(() => undefined)
+
+    return {}
+  }
+  const arrow = ARROWS[e.key]
+  if (arrow === undefined || isFieldOpen || e.ctrl === true || e.meta === true) {
     return next(e)
   }
-  void closeField($).catch(() => undefined)
+  void inOrder(() => runArrow($, arrow, e.shift === true)).catch(() => undefined)
 
   return {}
 }
 
-export async function renderEditor($: EngineInterface, e: Parameters<PaneHook>[1], options: Options) {
+export async function renderEditor($: EngineInterface, e: Parameters<PaneHook>[1], options: Options, inOrder: Order) {
   const [layout, editor] = await Promise.all([readLayout($), readEditor($)])
-  const selection = heldSelection(layout, editor)
+  const selection = heldSelection(layout, { chip: editor.chip, line: editor.line })
+  const isIdle = (edit: EditOf) => {
+    const next = edit(layout, selection)
+
+    return isSame(next.layout, layout) && isSame(next.selection, selection)
+  }
   const picture = buildPicture(layout, editor.width, options.hasUsageLine)
   const { isFocused } = e.props
   const narrower = stepWidth(editor.width, -1)
@@ -154,17 +216,27 @@ export async function renderEditor($: EngineInterface, e: Parameters<PaneHook>[1
           key={fieldKey(editor.fieldOpens)}
           label={`Glyph of ${stopName(picture, selection)}`}
           value={glyphOf(layout, selection)}
-          onSubmit={text => submitGlyph($, text)}
+          onSubmit={text => inOrder(() => submitGlyph($, text))}
         />
       ) : (
-        <Box gap={2}>
+        <Box columnGap={2} flexWrap="wrap">
+          {EDIT_KEYS.map(({ edit, hotkey, label }) => (
+            <Button
+              dimColor={!isFocused || isIdle(edit)}
+              hotkey={hotkey}
+              key={hotkey}
+              label={label}
+              plain
+              onPress={() => inOrder(() => runEdit($, edit))}
+            />
+          ))}
           <Button
             dimColor={!isFocused}
             hotkey="g"
             key="g"
             label="glyph"
             plain
-            onPress={() => openField($)}
+            onPress={() => inOrder(() => openField($))}
           />
           <Button
             dimColor={!isFocused || narrower === editor.width}
@@ -172,7 +244,7 @@ export async function renderEditor($: EngineInterface, e: Parameters<PaneHook>[1
             key="n"
             label="narrower"
             plain
-            onPress={() => updateEditor($, state => ({ ...state, width: stepWidth(state.width, -1) }))}
+            onPress={() => inOrder(() => updateEditor($, state => ({ ...state, width: stepWidth(state.width, -1) })))}
           />
           <Button
             dimColor={!isFocused || wider === editor.width}
@@ -180,9 +252,11 @@ export async function renderEditor($: EngineInterface, e: Parameters<PaneHook>[1
             key="w"
             label="wider"
             plain
-            onPress={() => updateEditor($, state => ({ ...state, width: stepWidth(state.width, 1) }))}
+            onPress={() => inOrder(() => updateEditor($, state => ({ ...state, width: stepWidth(state.width, 1) })))}
           />
-          <Text dimColor>Esc closes the pane.</Text>
+          <Text dimColor>
+            {e.surface === 'terminal' ? 'The arrows select and Shift with an arrow moves. ' : ''}Esc closes the pane.
+          </Text>
         </Box>
       )}
     </Box>

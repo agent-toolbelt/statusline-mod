@@ -16,7 +16,8 @@ import { cacheLifetime } from './lines.ts'
 import type { Options } from './options.ts'
 import { readOptions } from './options.ts'
 import { renderAgentRow } from './row.ts'
-import { EMPTY_SESSION, UNREAD_ENV, updateSession, writeEnv, writeLayout, writeNow } from './state.ts'
+import type { Order } from './state.ts'
+import { EMPTY_SESSION, makeOrder, UNREAD_ENV, updateSession, writeEnv, writeLayout, writeNow } from './state.ts'
 import { readSeed } from './transcript.ts'
 
 const TICK_MS = 10000
@@ -162,11 +163,11 @@ function startAgentRead($: EngineInterface, options: Options): void {
   }
 }
 
-function startTick($: EngineInterface, options: Options, env: EnvFacts): void {
+function startTick($: EngineInterface, options: Options, env: EnvFacts, inOrder: Order): void {
   try {
     $.clock.every(TICK_MS, () => {
       void tick($)
-      void loadLayout($).catch(() => undefined)
+      void inOrder(() => loadLayout($)).catch(() => undefined)
       void readSessionPlace($, options.gitTimeoutMs).catch(() => undefined)
       void usageRound($, options, env).catch(() => undefined)
       startAgentRead($, options)
@@ -178,16 +179,16 @@ function startTick($: EngineInterface, options: Options, env: EnvFacts): void {
 
 // The rounds take the environment that this start read. The state's copy can be an earlier start's, because the
 // write here can fail.
-async function startWork($: EngineInterface, options: Options): Promise<void> {
+async function startWork($: EngineInterface, options: Options, inOrder: Order): Promise<void> {
   const orderedIn = conversation
   // The layout can hide `usage_account`, and the first usage round starts after the environment read, so this read ends
   // before a usage answer can draw.
-  await loadLayout($).catch(() => undefined)
+  await inOrder(() => loadLayout($)).catch(() => undefined)
   // A session whose environment cannot be read may be behind a gateway. The unread facts name a custom endpoint, so
   // the rounds ask nothing, and the timer, the place read and the fill still start.
   const env = await readEnvironment($).catch(() => UNREAD_ENV)
   await writeEnv($, env).catch(() => undefined)
-  startTick($, options, env)
+  startTick($, options, env, inOrder)
   void readSessionPlace($, options.gitTimeoutMs).catch(() => undefined)
   // The two windows outlive a reload, and after one the mod cannot name the login that they were measured for. A
   // window in the state is thus one that the engine reported since this start.
@@ -226,11 +227,12 @@ async function storeStep(
 export const register: Register = (on, userConfig) => {
   const options = readOptions(userConfig)
   const { gitTimeoutMs } = options
+  const inOrder = makeOrder()
 
   // The band starts first, so a refused registration rejects the hook, which the client names, and the band still runs.
   on('session.start', async ($, e, next) => {
     const result = await next(e)
-    void startWork($, options)
+    void startWork($, options, inOrder)
     await $.command.register({ description: 'Edit the chips of the status line', immediate: true, name: 'chips' })
 
     return result
@@ -315,18 +317,22 @@ export const register: Register = (on, userConfig) => {
 
   on('command.run', { command: 'chips' }, $ => openEditor($))
 
-  on('ui.key', { component: 'Pane', requestId: 'chips', key: ['escape'] }, ($, e, next) => keyInEditor($, e, next))
+  on(
+    'ui.key',
+    { component: 'Pane', requestId: 'chips', key: ['down', 'escape', 'left', 'right', 'up'] },
+    ($, e, next) => keyInEditor($, e, next, inOrder),
+  )
 
   // A person can close the pane with an open field, by its close mark or by ctrl+x x, and without this close of the
   // field the next `/chips` would draw the field in the place of the keys.
   on('ui.close', { id: 'chips' }, async ($, e, next) => {
     const result = await next(e)
-    void closeField($).catch(() => undefined)
+    void inOrder(() => closeField($)).catch(() => undefined)
 
     return result
   })
 
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => renderBand($, e, next, options))
   on('ui.render', { component: 'AgentRow' }, ($, e, next) => renderAgentRow($, e, next, options))
-  on('ui.render', { component: 'Pane', requestId: 'chips' }, ($, e) => renderEditor($, e, options))
+  on('ui.render', { component: 'Pane', requestId: 'chips' }, ($, e) => renderEditor($, e, options, inOrder))
 }

@@ -3,7 +3,9 @@ import type { FoundElement } from 'claude-code/testing'
 
 import type { Layout } from '../types/index.d.ts'
 import { DEFAULT_LAYOUT, LAYOUT_KEY, toLayout } from './layout.ts'
-import { bandChips, bandLayout, fakeHost, mountEditor, runChips, startSession, TOKENS } from './testing.ts'
+import {
+  bandChips, bandLayout, bandRows, CHECKOUT, fakeHost, mountEditor, runChips, startSession, TOKENS,
+} from './testing.ts'
 
 type Editor = Awaited<ReturnType<typeof mountEditor>>
 
@@ -213,4 +215,53 @@ test('a write that the store refuses leaves the band as it was', async ($, on) =
 
   await expect(ui.input({ key, text: '»' })).rejects.toThrow('store.set')
   expect((await bandChips($))[0]).toBe('⌸ 412K/1M (41%)')
+})
+
+test('the keys are drawn at each selection', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  const ui = await mountEditor($)
+  const hotkeys = (await ui.findAll({ type: 'Button' })).map(button => button.props['hotkey'])
+
+  expect(hotkeys.sort()).toEqual(['e', 'g', 'h', 'j', 'k', 'l', 'n', 'p', 'w'])
+})
+
+// The branch is no link, so the terminal and the desktop draw the same texts.
+const NO_LINKS = { options: { links: false } }
+
+// The place line of `CHECKOUT` above the session line of `TOKENS`.
+const PLACE_FIRST = [['⎇ app/feat/x'], ['⌸ 412K/1M (41%)', 'Fable 5.2']]
+
+test('j moves the selected band line down, and the band draws the new order at once', NO_LINKS, async ($, on) => {
+  const host = fakeHost(on, { ...CHECKOUT, usage: TOKENS })
+  await startSession($, host)
+  const ui = await mountEditor($)
+  await ui.press({ key: 'j' })
+
+  expect(await bandRows($)).toEqual(PLACE_FIRST)
+})
+
+test('two keys in a row act in their order', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  const ui = await mountEditor($)
+  const first = ui.press({ key: 'j' })
+  await ui.press({ key: 'j' })
+  await first
+
+  expect(toLayout(host.store.get(LAYOUT_KEY)).band.lines[2]).toEqual(DEFAULT_LAYOUT.band.lines[0])
+})
+
+test('an edit during a tick\'s read stays on screen', NO_LINKS, async ($, on) => {
+  const host = fakeHost(on, { ...CHECKOUT, usage: TOKENS })
+  await startSession($, host)
+  const ui = await mountEditor($)
+  host.heldLayoutReadMs = 1000
+  await host.clock.advance(10000)
+  const press = ui.press({ key: 'j' })
+  await host.clock.settle()
+  await host.clock.advance(1000)
+  await press
+
+  expect(await bandRows($)).toEqual(PLACE_FIRST)
 })
