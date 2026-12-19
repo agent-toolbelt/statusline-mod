@@ -11,8 +11,7 @@ type Cell = { row: PictureRow; stop: Selection | null }
 
 const REST: SurfaceState = { carried: null, mark: null }
 
-// The module takes no value from the hooks, whose imports it could not take as they are spelled, so it holds its own
-// copy of the editor's looks.
+// The module takes types alone from the hooks, so it holds its own copy of the editor's looks.
 const BAR = { backgroundColor: 'claude', color: 'inverseText' } as const
 const DIM = { dimColor: true } as const
 
