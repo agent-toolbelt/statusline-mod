@@ -15,10 +15,9 @@ type Fresh = { cwd: string; link: RemoteLink | null }
 type Request = { fresh: Fresh | null; isTrigger: boolean }
 type Lane<T> = { isReading: boolean; pending: T | null }
 
-// `diff.relative` would leave out each changed line outside the session's directory, and a diff driver or a text
-// conversion of the repository would run its program at each read. A git that does not know the setting ignores it
-// under `-c`, where a git that lacks the option `--no-relative` would refuse the call.
-const DIFF_ARGS = ['-c', 'diff.relative=false', 'diff', '--numstat', '--no-ext-diff', '--no-textconv', 'HEAD']
+// `diff.relative` would leave out each changed line outside the session's directory. A git that does not know the
+// setting ignores it under `-c`, where a git that lacks the option `--no-relative` would refuse the call.
+const DIFF_ARGS = ['-c', 'diff.relative=false', 'diff', '--numstat', 'HEAD']
 const DIRS_ARGS = ['rev-parse', '--git-dir', '--git-common-dir', '--show-prefix']
 // A row shows the repository and the branch alone, and one call gives both.
 const LOCATION_ARGS = ['rev-parse', '--abbrev-ref', 'HEAD', '--git-common-dir']
