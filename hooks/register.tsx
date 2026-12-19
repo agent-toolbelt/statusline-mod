@@ -5,6 +5,7 @@ import type {
 import type { EnvFacts, LiveWindow, RemoteLink, SessionFacts } from '../types/index.d.ts'
 import { renderBand } from './band.tsx'
 import { refreshAgents, refreshOnTrigger, refreshPlace } from './collect.ts'
+import type { LastDraw } from './editor.tsx'
 import { closeField, keyInEditor, openEditor, pointerInEditor, renderEditor } from './editor.tsx'
 import type { EnvVars } from './environment.ts'
 import { configPath, hasColor, hasTerminalLinks, homeDir, isCustomEndpoint } from './environment.ts'
@@ -228,6 +229,7 @@ export const register: Register = (on, userConfig) => {
   const options = readOptions(userConfig)
   const { gitTimeoutMs } = options
   const inOrder = makeOrder()
+  const lastDraw: LastDraw = { isTerminalWithoutKeys: false }
 
   // The band starts first, so a refused registration rejects the hook, which the client names, and the band still runs.
   on('session.start', async ($, e, next) => {
@@ -334,8 +336,8 @@ export const register: Register = (on, userConfig) => {
 
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => renderBand($, e, next, options))
   on('ui.render', { component: 'AgentRow' }, ($, e, next) => renderAgentRow($, e, next, options))
-  on('ui.render', { component: 'Pane', requestId: 'chips' }, ($, e) => renderEditor($, e, options, inOrder))
+  on('ui.render', { component: 'Pane', requestId: 'chips' }, ($, e) => renderEditor($, e, options, inOrder, lastDraw))
 
   // The mod's own surface module is the one sender, so the data is an act as that module posts it.
-  on('ui.message', { requestId: 'chips' }, ($, e) => pointerInEditor($, e.data, inOrder))
+  on('ui.message', { requestId: 'chips' }, ($, e) => pointerInEditor($, e.data, lastDraw, inOrder))
 }

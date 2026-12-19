@@ -23,6 +23,9 @@ type PaneHook = MatchedHook<'ui.render', { readonly component: 'Pane' }>
 
 const EDITOR_PANE: PaneOpenArgs = { closeOnEscape: true, focus: true, id: 'chips', title: 'Chips' }
 
+// What the pane's last draw saw, kept here because a render hook cannot write the session state.
+export type LastDraw = { isTerminalWithoutKeys: boolean }
+
 const BAR = { backgroundColor: 'claude', color: 'inverseText' } as const
 const DIM = { dimColor: true } as const
 
@@ -155,8 +158,22 @@ async function runPointer($: EngineInterface, act: PointerAct): Promise<void> {
   }
 }
 
-export async function pointerInEditor($: EngineInterface, data: unknown, inOrder: Order): Promise<UiMessageResult> {
-  await inOrder(() => runPointer($, data as PointerAct))
+// A click reaches the pane also while the prompt holds the keys, and the next letter of the person would then land in
+// the prompt. The open goes first, so it reads the draw that the person clicked on. The client refuses the keys while
+// the prompt holds text, and the act runs either way.
+async function withKeys(
+  $: EngineInterface, lastDraw: LastDraw, inOrder: Order, act: () => Promise<void>,
+): Promise<void> {
+  if (lastDraw.isTerminalWithoutKeys) {
+    await $.ui.open(EDITOR_PANE)
+  }
+  await inOrder(act)
+}
+
+export async function pointerInEditor(
+  $: EngineInterface, data: unknown, lastDraw: LastDraw, inOrder: Order,
+): Promise<UiMessageResult> {
+  await withKeys($, lastDraw, inOrder, () => runPointer($, data as PointerAct))
 
   return {}
 }
@@ -185,7 +202,11 @@ export async function keyInEditor(
   return {}
 }
 
-export async function renderEditor($: EngineInterface, e: Parameters<PaneHook>[1], options: Options, inOrder: Order) {
+export async function renderEditor(
+  $: EngineInterface, e: Parameters<PaneHook>[1], options: Options, inOrder: Order, lastDraw: LastDraw,
+) {
+  const { isFocused } = e.props
+  lastDraw.isTerminalWithoutKeys = e.surface === 'terminal' && !isFocused
   const [layout, editor] = await Promise.all([readLayout($), readEditor($)])
   const selection = heldSelection(layout, { chip: editor.chip, line: editor.line })
   const isIdle = (edit: EditOf) => {
@@ -194,7 +215,6 @@ export async function renderEditor($: EngineInterface, e: Parameters<PaneHook>[1
     return isSame(next.layout, layout) && isSame(next.selection, selection)
   }
   const picture = buildPicture(layout, editor.width, options.hasUsageLine)
-  const { isFocused } = e.props
   const { Box, Button, Input, Text } = $.ui.resolve(e)
 
   let modulePicture = null
@@ -274,7 +294,7 @@ export async function renderEditor($: EngineInterface, e: Parameters<PaneHook>[1
               key={hotkey}
               label={label}
               plain
-              onPress={() => inOrder(() => runEdit($, edit))}
+              onPress={() => withKeys($, lastDraw, inOrder, () => runEdit($, edit))}
             />
           ))}
           <Button
@@ -283,7 +303,7 @@ export async function renderEditor($: EngineInterface, e: Parameters<PaneHook>[1
             key="g"
             label="glyph"
             plain
-            onPress={() => inOrder(() => openField($))}
+            onPress={() => withKeys($, lastDraw, inOrder, () => openField($))}
           />
           {WIDTH_KEYS.map(({ by, hotkey, label }) => (
             <Button
@@ -292,7 +312,9 @@ export async function renderEditor($: EngineInterface, e: Parameters<PaneHook>[1
               key={hotkey}
               label={label}
               plain
-              onPress={() => inOrder(() => updateEditor($, state => ({ ...state, width: stepWidth(state.width, by) })))}
+              onPress={() => withKeys($, lastDraw, inOrder, async () => {
+                await updateEditor($, state => ({ ...state, width: stepWidth(state.width, by) }))
+              })}
             />
           ))}
           <Text dimColor>

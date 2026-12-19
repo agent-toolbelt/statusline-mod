@@ -422,6 +422,32 @@ test('a release outside the picture changes nothing', async ($, on) => {
   expect(toLayout(host.store.get(LAYOUT_KEY)).band.lines[0].hidden).toEqual(['session_time', 'effort'])
 })
 
+const KEYS_OPEN = { closeOnEscape: true, focus: true, id: 'chips' }
+
+test('a click gives the pane the keys where it drew without them', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  const withoutKeys = await mountEditor($, 'terminal', { isFocused: false })
+  await click(withoutKeys, cellOf(await layOut(withoutKeys), 'Fable 5.2'))
+
+  expect(host.opens).toEqual([KEYS_OPEN])
+
+  await withoutKeys.unmount()
+  const ui = await mountEditor($)
+  await click(ui, cellOf(await layOut(ui), 'Fable 5.2'))
+
+  expect(host.opens).toEqual([KEYS_OPEN])
+})
+
+test('a press of a key gives the pane the keys where it drew without them', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  const ui = await mountEditor($, 'terminal', { isFocused: false })
+  await ui.press({ key: 'n' })
+
+  expect(host.opens).toEqual([KEYS_OPEN])
+})
+
 test('a click with the field open closes the field and sets no glyph', async ($, on) => {
   const host = fakeHost(on)
   await startSession($, host)
