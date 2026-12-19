@@ -38,15 +38,22 @@ test('a chip that another band line names stays off its default line', () => {
 test('a chip that a row does not name stands hidden at the end of the row', () => {
   const subagent: LineLayout = {
     ...DEFAULT_LAYOUT.rows.subagent,
-    chips: ['name', 'type', 'branch', 'cwd', 'status', 'activity', 'context_tokens', 'elapsed', 'effort'],
-    drop: ['type', 'activity', 'branch', 'cwd', 'elapsed', 'effort', 'context_tokens', 'status'],
+    chips: [
+      'name', 'type', 'branch', 'cwd', 'status', 'activity', 'context_tokens', 'elapsed', 'effort', 'description',
+    ],
+    drop: ['description', 'type', 'activity', 'branch', 'cwd', 'elapsed', 'effort', 'context_tokens', 'status'],
   }
   const stored: Layout = { ...DEFAULT_LAYOUT, rows: { ...DEFAULT_LAYOUT.rows, subagent } }
 
   expect(toLayout(stored).rows.subagent).toEqual({
-    chips: ['name', 'type', 'branch', 'cwd', 'status', 'activity', 'context_tokens', 'elapsed', 'effort', 'model'],
-    drop: ['model', 'type', 'activity', 'branch', 'cwd', 'elapsed', 'effort', 'context_tokens', 'status'],
+    chips: [
+      'name', 'type', 'branch', 'cwd', 'status', 'activity', 'context_tokens', 'elapsed', 'effort', 'description',
+      'model',
+    ],
+    drop: [
+      'model', 'description', 'type', 'activity', 'branch', 'cwd', 'elapsed', 'effort', 'context_tokens', 'status',
+    ],
     glyph: '',
-    hidden: ['model'],
+    hidden: ['description', 'model'],
   })
 })

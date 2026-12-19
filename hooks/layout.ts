@@ -5,16 +5,21 @@ import { sanitize } from './palette.ts'
 
 export const LAYOUT_KEY = 'layout'
 
-// Many agents of a session share one type, so the type tells a row apart least and is the first chip to drop. The
-// activity still reads after a cut, and each chip behind it in `drop` is one value, which reads only whole, so the row
-// shortens the activity before it drops those chips. Where an agent works, its branch or its folder, tells less about
-// the agent than its figures, so the place drops ahead of them. The status shows in each state of the agent, so it ends
-// `drop`: each figure drops before it, and it drops before the name loses a cell.
+// The description stands at the end of `chips` and first in `drop`, where `toLayout` puts a chip that a stored row
+// does not name, so a stored layout and none give the same rows. Many agents of a session share one type, so the type
+// tells a row apart least and is the first chip to drop among those that the row shows. The activity still reads after
+// a cut, and each chip behind it in `drop` is one value, which reads only whole, so the row shortens the activity
+// before it drops those chips. Where an agent works, its branch or its folder, tells less about the agent than its
+// figures, so the place drops ahead of them. The status shows in each state of the agent, so it ends `drop`: each
+// figure drops before it, and it drops before the name loses a cell.
 const ROW: LineLayout = {
-  chips: ['name', 'type', 'branch', 'cwd', 'status', 'activity', 'context_tokens', 'elapsed', 'model', 'effort'],
-  drop: ['type', 'activity', 'branch', 'cwd', 'elapsed', 'effort', 'model', 'context_tokens', 'status'],
+  chips: [
+    'name', 'type', 'branch', 'cwd', 'status', 'activity', 'context_tokens', 'elapsed', 'model', 'effort',
+    'description',
+  ],
+  drop: ['description', 'type', 'activity', 'branch', 'cwd', 'elapsed', 'effort', 'model', 'context_tokens', 'status'],
   glyph: '',
-  hidden: [],
+  hidden: ['description'],
 }
 
 // The defaults draw the band and the rows as the mod drew them before it read a layout. A chip that a later version

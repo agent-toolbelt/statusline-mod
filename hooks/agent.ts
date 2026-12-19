@@ -75,7 +75,7 @@ export function resolveLocation(
 }
 
 // Each candidate is cleaned before the choice: one that is empty after the cleaning must leave the choice to the
-// next, and the activity is hidden where it equals the name in this cleaned form.
+// next, and the activity and the description are hidden where they equal the name in this cleaned form.
 function nameText(row: AgentRow): string | null {
   return [row.name ?? '', row.description].map(sanitize).find(text => text !== '') ?? null
 }
@@ -102,6 +102,15 @@ function activityChip(row: AgentRow, name: string | null): Chip | null {
   const label = sanitize(row.label)
 
   return label === '' || label === name ? null : { name: 'activity', spans: [span(label, 'comment')] }
+}
+
+// The row of an agent with no name of its own shows the description as its name already.
+function descriptionChip(row: AgentRow, name: string | null): Chip | null {
+  const description = sanitize(row.description)
+
+  return description === '' || description === name
+    ? null
+    : { name: 'description', spans: [span(description, 'comment')] }
 }
 
 function contextChip(row: AgentRow): Chip | null {
@@ -142,6 +151,7 @@ export function agentChips(row: AgentRow, location: AgentLocation, now: number):
     elapsedChip(row, now),
     modelChip(row),
     effortChip(row.effort),
+    descriptionChip(row, name),
   ].filter(chip => chip !== null)
 }
 
@@ -167,6 +177,15 @@ function shrink(
   return fitted.map(one => (one === laid ? cut : one))
 }
 
+// Until the engine holds a progress summary, the label is the description, so a row that shows both would hold one
+// text twice. The texts are those of the chips that `agentChips` built, so a glyph of one of the two does not set them
+// apart.
+function repeatsDescription(chips: readonly Chip[]): boolean {
+  const text = (name: string) => chips.find(chip => chip.name === name)?.spans.map(part => part.text).join('')
+
+  return text('activity') === text('description')
+}
+
 // The activity is a sentence, which still reads after a cut, so it is cut short at its turn. Under six cells it is a
 // stub, and it leaves. Each other chip is one value, which reads only whole, so it leaves at its turn. The name says
 // which agent a row belongs to: it stays, and it is cut only once the order of drops is used up.
@@ -174,18 +193,31 @@ export function fitAgentRow(
   chips: readonly Chip[], line: LineLayout, glyphs: Readonly<Record<string, string>>, budget: number,
 ): Chip[] {
   return composeLine(chips, line, glyphs, budget, (laid, width, drop) => {
-    let fitted = laid
-    let over = lineWidth(fitted) - width
-    for (const name of drop) {
-      if (over <= 0) {
-        break
+    const fit = (start: readonly Chip[]): Chip[] => {
+      let fitted = start
+      let over = lineWidth(fitted) - width
+      for (const name of drop) {
+        if (over <= 0) {
+          break
+        }
+        fitted = name === 'activity'
+          ? shrink(fitted, chips.find(chip => chip.name === name), glyphs[name] ?? '', over, ACTIVITY_FLOOR, true)
+          : fitted.filter(chip => chip.name !== name)
+        over = lineWidth(fitted) - width
       }
-      fitted = name === 'activity'
-        ? shrink(fitted, chips.find(chip => chip.name === name), glyphs[name] ?? '', over, ACTIVITY_FLOOR, true)
-        : fitted.filter(chip => chip.name !== name)
-      over = lineWidth(fitted) - width
+      return shrink(fitted, chips.find(chip => chip.name === 'name'), glyphs['name'] ?? '', over, NAME_FLOOR, false)
     }
-    return shrink(fitted, chips.find(chip => chip.name === 'name'), glyphs['name'] ?? '', over, NAME_FLOOR, false)
+    if (!repeatsDescription(chips)) {
+      return fit(laid)
+    }
+    const fitted = fit(laid.filter(chip => chip.name !== 'activity'))
+
+    // The layout decides whether a row shows the description, and the fit whether the row keeps it, so the rule stands
+    // here and not in `agentChips`. A row without the description holds neither text, so it is fit again as under a
+    // layout that hides the description, where the activity is the one text of the task on the row.
+    return fitted.some(chip => chip.name === 'description')
+      ? fitted
+      : fit(laid.filter(chip => chip.name !== 'description'))
   })
 }
 

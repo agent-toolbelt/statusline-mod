@@ -116,6 +116,31 @@ test('an activity that repeats the name is absent', () => {
     .toBe('Reading main.ts')
 })
 
+test('an agent with a name shows its description, and a task with none gives no chip', () => {
+  expect(textOf(agentChips(row({ description: 'Check the parser', name: 'reviewer' }), null, NOW), 'description'))
+    .toBe('Check the parser')
+  expect(textOf(agentChips(row({ name: 'reviewer' }), null, NOW), 'description')).toBeUndefined()
+})
+
+test('the activity is left out of a row whose description reads the same', () => {
+  const repeated = row({ description: 'Check the parser', label: 'Check the parser', name: 'reviewer' })
+  const chips = agentChips(repeated, null, NOW)
+  const shown = subagent({ hidden: [] })
+  expect(names(fitAgentRow(chips, shown, GLYPHS, Infinity))).toEqual(['name', 'status', 'description'])
+  expect(names(fitAgentRow(chips, shown, { ...GLYPHS, activity: '@' }, Infinity)))
+    .toEqual(['name', 'status', 'description'])
+
+  const summarized = agentChips({ ...repeated, label: 'Reading main.ts' }, null, NOW)
+  expect(names(fitAgentRow(summarized, shown, GLYPHS, Infinity)))
+    .toEqual(['name', 'status', 'activity', 'description'])
+  expect(names(fitAgentRow(chips, SUBAGENT, GLYPHS, Infinity))).toEqual(['name', 'status', 'activity'])
+
+  // The row of the name, the status and the description is 37 cells wide.
+  const narrow = fitAgentRow(chips, shown, GLYPHS, 36)
+  expect(names(narrow)).toEqual(['name', 'status', 'activity'])
+  expect(textOf(narrow, 'activity')).toBe('Check the pars…')
+})
+
 test('the type leaves before the activity loses a cell', () => {
   const chips = agentChips(FULL, null, NOW)
   expect(agentBody(fitAgentRow(chips, SUBAGENT, GLYPHS, 123), false)).toBe(
