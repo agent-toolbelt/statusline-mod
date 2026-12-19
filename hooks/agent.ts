@@ -187,8 +187,9 @@ function repeatsDescription(chips: readonly Chip[]): boolean {
 }
 
 // The activity is a sentence, which still reads after a cut, so it is cut short at its turn. Under six cells it is a
-// stub, and it leaves. Each other chip is one value, which reads only whole, so it leaves at its turn. The name says
-// which agent a row belongs to: it stays, and it is cut only once the order of drops is used up.
+// stub, and it leaves. The type, the place, the status and each figure are one value, which reads only whole, so each
+// leaves at its turn. The description leaves whole at its turn too. The name says which agent a row belongs to: it
+// stays, and it is cut only once the order of drops is used up.
 export function fitAgentRow(
   chips: readonly Chip[], line: LineLayout, glyphs: Readonly<Record<string, string>>, budget: number,
 ): Chip[] {
