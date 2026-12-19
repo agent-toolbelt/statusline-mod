@@ -96,6 +96,14 @@ function switched(names: readonly string[], name: string): string[] {
   return names.includes(name) ? names.filter(each => each !== name) : [...names, name]
 }
 
+// A `before` that another session took off the line puts the chip at the end. Its index of -1 as a place would put the
+// chip in front of the last name.
+function inserted(names: readonly string[], chip: string, before: string | null): string[] {
+  const index = before === null ? -1 : names.indexOf(before)
+
+  return index === -1 ? [...names, chip] : [...names.slice(0, index), chip, ...names.slice(index)]
+}
+
 // The chips of the band and of the rows come from two pools, so a line moves and a chip changes its line inside the
 // band alone.
 function bandLineBy(line: number, by: -1 | 1): number | null {
@@ -117,11 +125,7 @@ function moveBandLine(layout: Layout, line: number, by: -1 | 1): Edit | null {
 
 // A chip keeps its hidden state and its pin on its new line. A chip that can drop leaves first there, so that a chip
 // that arrives pushes no chip of that line off a narrow band.
-function changeLine(layout: Layout, chip: string, from: number, by: -1 | 1, place: 'end' | 'start'): Edit | null {
-  const to = bandLineBy(from, by)
-  if (to === null) {
-    return null
-  }
+function enterLine(layout: Layout, chip: string, from: number, to: number, before: string | null): Edit {
   const left = lineOf(layout, from)
   const entered = lineOf(layout, to)
   const others = (names: readonly string[]) => names.filter(name => name !== chip)
@@ -134,13 +138,21 @@ function changeLine(layout: Layout, chip: string, from: number, by: -1 | 1, plac
 
   return {
     layout: withLine(without, to, {
-      chips: place === 'start' ? [chip, ...entered.chips] : [...entered.chips, chip],
+      chips: inserted(entered.chips, chip, before),
       drop: left.drop.includes(chip) ? [chip, ...entered.drop] : entered.drop,
       glyph: entered.glyph,
       hidden: left.hidden.includes(chip) ? [...entered.hidden, chip] : entered.hidden,
     }),
     selection: { chip, line: to },
   }
+}
+
+function changeLine(layout: Layout, chip: string, from: number, by: -1 | 1, place: 'end' | 'start'): Edit | null {
+  const to = bandLineBy(from, by)
+  if (to === null) {
+    return null
+  }
+  return enterLine(layout, chip, from, to, place === 'start' ? lineOf(layout, to).chips[0] ?? null : null)
 }
 
 export function moveSelected(layout: Layout, selection: Selection, by: -1 | 1): Edit {
