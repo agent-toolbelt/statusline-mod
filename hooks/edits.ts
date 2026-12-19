@@ -180,6 +180,39 @@ export function moveToBandLine(layout: Layout, selection: Selection, by: -1 | 1)
   )
 }
 
+// The chip leaves its old place before the place counts, so a chip lands in front of `before` in either direction. A
+// chip enters another line inside the band alone, as the two pools of `bandLineBy` rule.
+export function placeChip(layout: Layout, selection: Selection, toLine: number, before: string | null): Edit {
+  return editHeld(layout, selection, (chip, line) => {
+    if (toLine === selection.line) {
+      const chips = inserted(line.chips.filter(name => name !== chip), chip, before)
+
+      return { layout: withLine(layout, toLine, { ...line, chips }), selection: { chip, line: toLine } }
+    }
+    return selection.line <= LAST_BAND_LINE && toLine <= LAST_BAND_LINE
+      ? enterLine(layout, chip, selection.line, toLine, before)
+      : null
+  })
+}
+
+export function placeBandLine(layout: Layout, selection: Selection, toLine: number): Edit {
+  return editHeld(layout, selection, () => null, line => {
+    if (selection.line > LAST_BAND_LINE) {
+      return null
+    }
+    // The tuple type of `band.lines` holds three lines by place, which a filter and a splice of the array would lose.
+    const [first, second, third] = layout.band.lines
+    const [earlier, later]: [LineLayout, LineLayout] = selection.line === 0
+      ? [second, third]
+      : selection.line === 1 ? [first, third] : [first, second]
+    const lines: Layout['band']['lines'] = toLine === 0
+      ? [line, earlier, later]
+      : toLine === 1 ? [earlier, line, later] : [earlier, later, line]
+
+    return { layout: { ...layout, band: { ...layout.band, lines } }, selection: { chip: null, line: toLine } }
+  })
+}
+
 export function switchHidden(layout: Layout, selection: Selection): Edit {
   return editHeld(layout, selection, (chip, line) => ({
     layout: withLine(layout, selection.line, { ...line, hidden: switched(line.hidden, chip) }),

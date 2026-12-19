@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Layout } from '../types/index.d.ts'
 import type { Selection } from './edits.ts'
 import {
-  moveSelected, moveToBandLine, setGlyph, stepDrop, stepLine, stepStop, switchHidden, switchPin,
+  moveSelected, moveToBandLine, placeChip, setGlyph, stepDrop, stepLine, stepStop, switchHidden, switchPin,
 } from './edits.ts'
 import { DEFAULT_LAYOUT, toLayout } from './layout.ts'
 
@@ -148,6 +148,20 @@ test('a move of a chip that left its line moves no chip', () => {
   ])
 
   expect(moveSelected(layout, { chip: 'model', line: 0 }, 1)).toEqual({ layout, selection: { chip: null, line: 0 } })
+})
+
+test('a place of a name that left its line moves no chip', () => {
+  const layout = withBandLines([
+    { ...FIRST, chips: ['context_tokens', 'cache', 'cache_age', 'effort'] },
+    { ...SECOND, chips: [...SECOND.chips, 'model'] },
+    THIRD,
+  ])
+
+  expect(placeChip(layout, { chip: 'model', line: 0 }, 0, 'cache'))
+    .toEqual({ layout, selection: { chip: null, line: 0 } })
+  expect(placeChip(DEFAULT_LAYOUT, CACHE, 0, 'cwd').layout.band.lines[0].chips).toEqual([
+    'context_tokens', 'cache_age', 'model', 'effort', 'session_time', 'cache',
+  ])
 })
 
 test('the glyph of a chip goes to the map of its pool', () => {
