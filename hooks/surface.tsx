@@ -11,7 +11,7 @@ type Cell = { row: PictureRow; stop: Selection | null }
 
 const REST: SurfaceState = { carried: null, mark: null }
 
-// The module takes types alone from the hooks, so it holds its own copy of the editor's looks.
+// The module takes types alone from the hooks, so the looks of the bar and of a dim chip stand here.
 const BAR = { backgroundColor: 'claude', color: 'inverseText' } as const
 const DIM = { dimColor: true } as const
 
