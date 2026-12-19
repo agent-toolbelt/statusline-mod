@@ -134,6 +134,12 @@ export type FakeHost = {
 
 const NO_TOKENS: SessionUsage = { context: { window: 1000000 }, rateLimits: [], startedAt: CLOCK_START }
 
+export const TOKENS = {
+  context: { percent: 41, tokens: 412000, window: 1000000 },
+  rateLimits: [],
+  startedAt: 1794996000000,
+}
+
 // The engine refuses a read whose answer would be larger, with or without a length.
 const READ_LIMIT_BYTES = 4194304
 

@@ -6,7 +6,7 @@ import { DEFAULT_LAYOUT, LAYOUT_KEY } from './layout.ts'
 import type { HostOptions } from './testing.ts'
 import {
   bandChips, bandLayout, bandRows, contextBreakdown, drawBand, fakeHost, gitReads, gitRuns, mountBand, runStep,
-  spanColor, startSession, stepUsage,
+  spanColor, startSession, stepUsage, TOKENS,
 } from './testing.ts'
 
 const TRANSCRIPT = '/projects/app/session.jsonl'
@@ -35,12 +35,6 @@ const LAST_ROW = '{"type":"assistant","timestamp":"2026-11-18T10:00:00.000Z","is
   '"cache_creation_input_tokens":0}}}\n'
 
 const CACHED = stepUsage({ cache_creation_input_tokens: 10, cache_read_input_tokens: 80, input_tokens: 10 })
-
-const TOKENS = {
-  context: { percent: 41, tokens: 412000, window: 1000000 },
-  rateLimits: [],
-  startedAt: 1794996000000,
-}
 
 function compactingAt(window: number): SessionUsage {
   return { ...TOKENS, context: { ...TOKENS.context, breakdown: contextBreakdown(window) } }
