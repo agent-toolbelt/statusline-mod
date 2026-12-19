@@ -5,19 +5,11 @@ import type { Engine } from 'claude-code/testing'
 import { DEFAULT_LAYOUT, LAYOUT_KEY } from './layout.ts'
 import type { HostOptions } from './testing.ts'
 import {
-  bandChips, bandLayout, bandRows, contextBreakdown, drawBand, fakeHost, gitReads, gitRuns, mountBand, runStep,
-  spanColor, startSession, stepUsage, TOKENS,
+  bandChips, bandLayout, bandRows, CHECKOUT, contextBreakdown, drawBand, fakeHost, gitReads, gitRuns, mountBand,
+  runStep, spanColor, startSession, stepUsage, TOKENS,
 } from './testing.ts'
 
 const TRANSCRIPT = '/projects/app/session.jsonl'
-
-// A clean checkout of `feat/x` with its origin on GitHub.
-const CHECKOUT: HostOptions = {
-  cwd: '/w/app',
-  dirs: ['/w/app'],
-  git: { dirs: '.git\n.git\n', stash: '0\n', status: '# branch.head feat/x\n', sync: '0\t0\n' },
-  remote: 'git@github.com:acme/app.git',
-}
 
 // The links of the band on one surface, and the texts of each Text in it.
 async function branchLinks($: Engine, surface: 'desktop' | 'terminal'): Promise<{ hrefs: unknown[]; texts: string[] }> {

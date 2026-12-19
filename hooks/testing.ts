@@ -134,6 +134,14 @@ export type FakeHost = {
 
 const NO_TOKENS: SessionUsage = { context: { window: 1000000 }, rateLimits: [], startedAt: CLOCK_START }
 
+// A clean checkout of `feat/x` with its origin on GitHub.
+export const CHECKOUT: HostOptions = {
+  cwd: '/w/app',
+  dirs: ['/w/app'],
+  git: { dirs: '.git\n.git\n', stash: '0\n', status: '# branch.head feat/x\n', sync: '0\t0\n' },
+  remote: 'git@github.com:acme/app.git',
+}
+
 export const TOKENS = {
   context: { percent: 41, tokens: 412000, window: 1000000 },
   rateLimits: [],
