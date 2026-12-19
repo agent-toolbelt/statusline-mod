@@ -96,21 +96,12 @@ function locationChip(location: AgentLocation): Chip | null {
   return branchChip(location.repo, location.branch, location.isOnDefaultBranch, false)
 }
 
-// Until the engine holds a progress summary, its label is the description, which also names an agent with no name of
-// its own.
-function activityChip(row: AgentRow, name: string | null): Chip | null {
-  const label = sanitize(row.label)
+// The description names an agent with no name of its own, and until the engine holds a progress summary the label is
+// the description, so a text that equals the name stands on the row already and gives no chip.
+function taskChip(chipName: 'activity' | 'description', text: string, name: string | null): Chip | null {
+  const clean = sanitize(text)
 
-  return label === '' || label === name ? null : { name: 'activity', spans: [span(label, 'comment')] }
-}
-
-// The row of an agent with no name of its own shows the description as its name already.
-function descriptionChip(row: AgentRow, name: string | null): Chip | null {
-  const description = sanitize(row.description)
-
-  return description === '' || description === name
-    ? null
-    : { name: 'description', spans: [span(description, 'comment')] }
+  return clean === '' || clean === name ? null : { name: chipName, spans: [span(clean, 'comment')] }
 }
 
 function contextChip(row: AgentRow): Chip | null {
@@ -146,12 +137,12 @@ export function agentChips(row: AgentRow, location: AgentLocation, now: number):
     typeChip(row),
     locationChip(location),
     { name: 'status', spans: [span(row.status, 'comment')] },
-    activityChip(row, name),
+    taskChip('activity', row.label, name),
     contextChip(row),
     elapsedChip(row, now),
     modelChip(row),
     effortChip(row.effort),
-    descriptionChip(row, name),
+    taskChip('description', row.description, name),
   ].filter(chip => chip !== null)
 }
 
@@ -208,7 +199,7 @@ export function fitAgentRow(
       }
       return shrink(fitted, chips.find(chip => chip.name === 'name'), glyphs['name'] ?? '', over, NAME_FLOOR, false)
     }
-    if (!repeatsDescription(chips)) {
+    if (!laid.some(chip => chip.name === 'description') || !repeatsDescription(chips)) {
       return fit(laid)
     }
     const fitted = fit(laid.filter(chip => chip.name !== 'activity'))
