@@ -185,7 +185,7 @@ function worktreeChip(git: GitFacts): Chip | null {
 
 function subfolderChip(git: GitFacts): Chip | null {
   // The state of a session outlives a reload of the mod, so a place that an earlier version wrote lacks the subfolder,
-  // and the test takes an absent subfolder as none. The place read at the start that the reload raises writes it.
+  // and `==` takes an absent subfolder as none. The place read at the start that the reload raises writes it.
   if (git.subfolder == null) {
     return null
   }
@@ -194,7 +194,7 @@ function subfolderChip(git: GitFacts): Chip | null {
 
 function commitChip(git: GitFacts, now: number): Chip | null {
   // The state of a session outlives a reload of the mod, so a place that an earlier version wrote lacks the commit, and
-  // the test takes an absent commit as none. The place read at the start that the reload raises writes it.
+  // `==` takes an absent commit as none. The place read at the start that the reload raises writes it.
   if (git.commit == null) {
     return null
   }
