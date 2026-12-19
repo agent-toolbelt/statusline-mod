@@ -7,14 +7,23 @@ import type { Chip, Span } from './palette.ts'
 import { HEX, SEPARATOR, span } from './palette.ts'
 import { SAMPLE_BAND, SAMPLE_ROW, SAMPLE_USAGE } from './sample.ts'
 
-type Mark = 'hidden' | 'kept' | 'left' | 'missing'
+export type Mark = 'hidden' | 'kept' | 'left' | 'missing' | 'off'
 type PictureChip = { mark: Mark; name: string; spans: readonly Span[] }
 export type PictureLine = { chips: PictureChip[]; glyph: Span | null; heading: string; isBandLine: boolean }
 
-type Pool = { glyphs: Readonly<Record<string, string>>; isBandLine: boolean; sample: ReadonlyMap<string, Chip> }
+type Pool = {
+  drawn: ReadonlySet<string>
+  glyphs: Readonly<Record<string, string>>
+  isBandLine: boolean
+  sample: ReadonlyMap<string, Chip>
+}
 
 function byName(chips: readonly Chip[]): ReadonlyMap<string, Chip> {
   return new Map(chips.map(chip => [chip.name, chip]))
+}
+
+function namesOf(chips: readonly Chip[]): ReadonlySet<string> {
+  return new Set(chips.map(chip => chip.name))
 }
 
 const WITH_USAGE: readonly Chip[] = [...SAMPLE_BAND, ...SAMPLE_USAGE]
@@ -23,7 +32,9 @@ const ROW_SAMPLE = byName(SAMPLE_ROW)
 
 // A layout can name a chip that the sample has none for, such as one that a newer version of the mod put into the
 // shared store. It draws as its name, so that it can still be selected and moved. A hidden chip keeps its place, so
-// that a key can show it again.
+// that a key can show it again. A chip that the band draws at no width, such as a usage chip while the option
+// usage_line is off, is absent from the fitted chips too, so the check for off goes ahead of the one for left, which
+// would name the sample width as the cause.
 function pictureChip(
   name: string, line: LineLayout, pool: Pool, fitted: readonly Chip[],
 ): PictureChip {
@@ -34,6 +45,9 @@ function pictureChip(
   }
   if (sampled === null) {
     return { mark: 'missing', name, spans: [span(name, 'comment')] }
+  }
+  if (!pool.drawn.has(name)) {
+    return { mark: 'off', name, spans: sampled }
   }
   const kept = fitted.find(one => one.name === name)
 
@@ -55,9 +69,9 @@ function pictureLine(
 // leaves at the sample width is one that the band drops at that width.
 export function buildPicture(layout: Layout, width: number, hasUsageLine: boolean): PictureLine[] {
   const { band, rows } = layout
-  const bandPool: Pool = { glyphs: band.glyphs, isBandLine: true, sample: BAND_SAMPLE }
-  const rowPool: Pool = { glyphs: rows.glyphs, isBandLine: false, sample: ROW_SAMPLE }
   const drawn = hasUsageLine ? WITH_USAGE : SAMPLE_BAND
+  const bandPool: Pool = { drawn: namesOf(drawn), glyphs: band.glyphs, isBandLine: true, sample: BAND_SAMPLE }
+  const rowPool: Pool = { drawn: namesOf(SAMPLE_ROW), glyphs: rows.glyphs, isBandLine: false, sample: ROW_SAMPLE }
   const fitRow = rowFit(SAMPLE_ROW, rows.glyphs)
   const bandLine = (heading: string, line: LineLayout) =>
     pictureLine(heading, line, bandPool, fitLayoutLine(drawn, line, band.glyphs, width))
@@ -102,7 +116,7 @@ function textRun(text: string, color: string | null): Run {
 const SEPARATOR_RUN = textRun(SEPARATOR.text, HEX.comment)
 
 function chipLook(chip: PictureChip, isSelected: boolean): RunLook {
-  if (chip.mark === 'hidden' || chip.mark === 'left') {
+  if (chip.mark === 'hidden' || chip.mark === 'left' || chip.mark === 'off') {
     return { isSelected, isStruck: chip.mark === 'hidden', kind: 'dim' }
   }
   const parts = chip.spans.map(part => ({

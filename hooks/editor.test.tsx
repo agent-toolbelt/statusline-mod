@@ -189,8 +189,13 @@ test('a chip with no sample draws as its name', async ($, on) => {
   expect(await lineText(ui, 0)).toContain('no_such_chip')
 })
 
-// The terminal and the desktop app draw the picture in the surface module.
-const PICTURE_SCOPES = { desktop: { in: 'picture' }, mobile: {}, terminal: { in: 'picture' }, vscode: {} } as const
+// The terminal and the desktop app draw the picture in the surface module, VS Code and the mobile app as buttons.
+const CHIP_QUERIES = {
+  desktop: { in: 'picture', type: 'Text' },
+  mobile: { type: 'Button' },
+  terminal: { in: 'picture', type: 'Text' },
+  vscode: { type: 'Button' },
+} as const
 
 test('the pane draws on each surface', async ($, on) => {
   const host = fakeHost(on)
@@ -198,7 +203,7 @@ test('the pane draws on each surface', async ($, on) => {
 
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
     const ui = await mountEditor($, surface)
-    const found = await ui.find({ type: 'Text', text: /^Fable 5\.2$/, ...PICTURE_SCOPES[surface] })
+    const found = await ui.find({ text: /^Fable 5\.2$/, ...CHIP_QUERIES[surface] })
 
     expect(found?.text, surface).toBe('Fable 5.2')
     await ui.unmount()
@@ -457,4 +462,14 @@ test('a click with the field open closes the field and sets no glyph', async ($,
 
   expect(await ui.find({ type: 'Input' })).toBeUndefined()
   expect(host.store.has(LAYOUT_KEY)).toBe(false)
+})
+
+test('a press on the button of a chip selects it', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  const ui = await mountEditor($, 'mobile')
+  await ui.press({ key: 'stop:0:model' })
+  await ui.press({ key: 'h' })
+
+  expect(toLayout(host.store.get(LAYOUT_KEY)).band.lines[0].hidden).toEqual(['session_time', 'model'])
 })

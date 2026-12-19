@@ -11,8 +11,8 @@ import {
 import { isSame } from './json.ts'
 import { LAYOUT_KEY, toLayout } from './layout.ts'
 import type { Options } from './options.ts'
-import { HEX, SEPARATOR } from './palette.ts'
-import type { PictureLine, PointerAct } from './picture.ts'
+import { HEX } from './palette.ts'
+import type { Mark, PictureLine, PointerAct } from './picture.ts'
 import { buildPicture, pictureRows } from './picture.ts'
 import type { Order } from './state.ts'
 import { readEditor, readLayout, updateEditor, writeLayout } from './state.ts'
@@ -25,9 +25,6 @@ const EDITOR_PANE: PaneOpenArgs = { closeOnEscape: true, focus: true, id: 'chips
 
 // What the pane's last draw saw, kept here because a render hook cannot write the session state.
 export type LastDraw = { isTerminalWithoutKeys: boolean }
-
-const BAR = { backgroundColor: 'claude', color: 'inverseText' } as const
-const DIM = { dimColor: true } as const
 
 type EditOf = (layout: Layout, selection: Selection) => Edit
 
@@ -75,6 +72,20 @@ function stopLine(layout: Layout, picture: readonly PictureLine[], selection: Se
   const stays = line.chips.filter(chip => !line.drop.includes(chip))
 
   return `Selected: ${stopName(picture, selection)}. Drops first to last: ${names(line.drop)}. Stays: ${names(stays)}.`
+}
+
+const MARK_WORDS: Readonly<Record<Mark, string>> = {
+  hidden: ', hidden',
+  kept: '',
+  left: ', gone at the sample width',
+  missing: '',
+  off: ', switched off by usage_line',
+}
+
+// VS Code and the mobile app draw the label of a button alone, so the label says in words what a color says on the
+// terminal.
+function stopLabel(text: string, isSelected: boolean, mark: Mark): string {
+  return `${text}${isSelected ? ', selected' : ''}${MARK_WORDS[mark]}`
 }
 
 function widthLine(width: number, hasUsageLine: boolean): string {
@@ -243,40 +254,35 @@ export async function renderEditor(
     <Box flexDirection="column" gap={1}>
       {modulePicture ?? picture.map((line, index) => {
         const isLineSelected = selection.line === index
+        const selectOnPress = (chip: string | null) =>
+          () => withKeys($, lastDraw, inOrder, () => runPointer($, { act: 'select', chip, line: index }))
 
         return (
-          <Box key={`line:${index}`}>
-            <Text>
-              <Text {...(isLineSelected && selection.chip === null ? BAR : {})}>{line.heading}</Text>
-              {' '}
-              {line.glyph !== null && <Text color={HEX.comment}>{line.glyph.text}</Text>}
-              {line.chips.flatMap((chip, at) => {
-                const isSelected = isLineSelected && selection.chip === chip.name
-                const separator = at === 0 ? [] : [<Text color={HEX.comment}>{SEPARATOR.text}</Text>]
-                if (chip.mark === 'hidden' || chip.mark === 'left') {
-                  const text = chip.spans.map(part => part.text).join('')
+          <Box columnGap={1} flexWrap="wrap" key={`line:${index}`}>
+            <Button
+              key={`stop:${index}`}
+              label={stopLabel(line.heading, isLineSelected && selection.chip === null, 'kept')}
+              onPress={selectOnPress(null)}
+            />
+            {line.glyph !== null && <Text color={HEX.comment}>{line.glyph.text}</Text>}
+            {line.chips.map(chip => {
+              const text = chip.spans.map(part => part.text).join('')
+              const isSelected = isLineSelected && selection.chip === chip.name
 
-                  return [
-                    ...separator,
-                    <Text {...(isSelected ? BAR : DIM)} strikethrough={chip.mark === 'hidden'}>{text}</Text>,
-                  ]
-                }
-                const parts = chip.spans.map(part => {
-                  const color = part.color === null || isSelected ? {} : { color: HEX[part.color] }
-                  const weight = part.isBold ? { weight: 'bold' as const } : {}
-
-                  return <Text {...color} {...weight}>{part.text}</Text>
-                })
-
-                return [...separator, <Text {...(isSelected ? BAR : {})}>{parts}</Text>]
-              })}
-            </Text>
+              return (
+                <Button
+                  key={`stop:${index}:${chip.name}`}
+                  label={stopLabel(text, isSelected, chip.mark)}
+                  onPress={selectOnPress(chip.name)}
+                />
+              )
+            })}
           </Box>
         )
       })}
       <Text dimColor>{stopLine(layout, picture, selection)}</Text>
       <Text dimColor>{widthLine(editor.width, options.hasUsageLine)}</Text>
-      {e.surface !== 'terminal' && <Text dimColor>The arrows select on the terminal.</Text>}
+      {e.surface === 'desktop' && <Text dimColor>A click selects a line or a chip, and a drag moves it.</Text>}
       {!isFocused && <Text dimColor>/chips gives the editor the keys.</Text>}
       {editor.isFieldOpen ? (
         <Input
