@@ -95,8 +95,8 @@ const Surface: ClientModule<SurfaceProps, SurfaceState> = ({ rows, scroll }, sur
     }
   })
 
-  // The picture keeps its places while a stop is carried, so the bar stands on the carried stop alone, and the underline
-  // shows the stop that a release would act on.
+  // The picture keeps its places while a stop is carried, so the bar stands on the carried stop alone, and the
+  // underline shows the stop that a release would act on.
   const drawRun = ({ look, stop, text }: Run) => {
     const isMarked = current.mark !== null && isSameStop(stop, current.mark)
     const isBarred = (isSelected: boolean) =>
