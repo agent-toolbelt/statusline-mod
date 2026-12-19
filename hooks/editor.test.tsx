@@ -1,3 +1,4 @@
+import type { RenderNode } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { FoundElement } from 'claude-code/testing'
 
@@ -11,15 +12,26 @@ type Editor = Awaited<ReturnType<typeof mountEditor>>
 
 // A chip that the pane does not draw fails the test, so a check for a style that a chip lacks cannot pass on it.
 async function chip(ui: Editor, text: RegExp): Promise<FoundElement> {
-  const found = await ui.find({ type: 'Text', text })
+  const found = await ui.find({ type: 'Text', text, in: 'picture' })
   if (found === undefined) {
     throw new Error(`The pane draws no chip ${String(text)}`)
   }
   return found
 }
 
+function childrenOf(node: RenderNode): RenderNode[] {
+  return typeof node !== 'string' && 'children' in node ? (node.children ?? []) : []
+}
+
+function textOf(node: RenderNode): string {
+  return typeof node === 'string' ? node : childrenOf(node).map(textOf).join('')
+}
+
+// The module draws one `Text` per row in its root `Box`, and a row of one space between two lines.
 async function lineText(ui: Editor, index: number): Promise<string | undefined> {
-  return (await ui.find({ type: 'Box', key: `line:${index}` }))?.text
+  const rows = childrenOf(await ui.drawn({ in: 'picture' })).map(textOf)
+
+  return rows.join('\n').split('\n \n')[index]
 }
 
 async function narrow(ui: Editor, presses: number): Promise<void> {
@@ -141,16 +153,29 @@ test('a chip with no sample draws as its name', async ($, on) => {
   expect(await lineText(ui, 0)).toContain('no_such_chip')
 })
 
+// The terminal and the desktop app draw the picture in the surface module.
+const PICTURE_SCOPES = { desktop: { in: 'picture' }, mobile: {}, terminal: { in: 'picture' }, vscode: {} } as const
+
 test('the pane draws on each surface', async ($, on) => {
   const host = fakeHost(on)
   await startSession($, host)
 
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
     const ui = await mountEditor($, surface)
+    const found = await ui.find({ type: 'Text', text: /^Fable 5\.2$/, ...PICTURE_SCOPES[surface] })
 
-    expect((await ui.find({ type: 'Text', text: /^Fable 5\.2$/ }))?.text, surface).toBe('Fable 5.2')
+    expect(found?.text, surface).toBe('Fable 5.2')
     await ui.unmount()
   }
+})
+
+test('the box of a line is as tall as the rows of its line', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  const ui = await mountEditor($, 'terminal', { bodyColumns: 60 })
+
+  expect((await lineText(ui, 0))?.split('\n')).toHaveLength(2)
+  expect((await ui.find({ type: 'Box', key: 'line:0' }))?.props['height']).toBe(2)
 })
 
 test('the text of the field becomes the glyph of the selected line, and the band draws it at once', async ($, on) => {

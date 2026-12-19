@@ -495,10 +495,21 @@ const EDITOR_PROPS: RenderPropsOf['Pane'] = {
   view: {},
 }
 
-export async function mountEditor(
-  $: Engine, surface: RenderSurface = 'terminal',
-): Promise<Mounted<RenderSurface, 'Pane'>> {
-  return $.ui.mount({ component: 'Pane', plugin: 'statusline-mod', props: EDITOR_PROPS, requestId: 'chips', surface })
+export async function mountEditor<P extends RenderSurface>(
+  $: Engine, surface: P, props?: Partial<RenderPropsOf['Pane']>,
+): Promise<Mounted<P, 'Pane'>>
+// Last, because ReturnType reads the last signature, so the helpers of the tests take the terminal's drawing.
+export async function mountEditor($: Engine): Promise<Mounted<'terminal', 'Pane'>>
+export async function mountEditor($: Engine, surface?: RenderSurface, props: Partial<RenderPropsOf['Pane']> = {}) {
+  const mount = <S extends RenderSurface>(on: S) => $.ui.mount({
+    component: 'Pane',
+    plugin: 'statusline-mod',
+    props: { ...EDITOR_PROPS, ...props },
+    requestId: 'chips',
+    surface: on,
+  })
+
+  return surface === undefined ? mount('terminal') : mount(surface)
 }
 
 export function bandLayout(lines: readonly Partial<LineLayout>[], glyphs = DEFAULT_LAYOUT.band.glyphs): Layout {

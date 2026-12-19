@@ -11,9 +11,10 @@ import { LAYOUT_KEY, toLayout } from './layout.ts'
 import type { Options } from './options.ts'
 import { HEX, SEPARATOR } from './palette.ts'
 import type { PictureLine } from './picture.ts'
-import { buildPicture } from './picture.ts'
+import { buildPicture, pictureRows } from './picture.ts'
 import type { Order } from './state.ts'
 import { readEditor, readLayout, updateEditor, writeLayout } from './state.ts'
+import type { SurfaceProps } from './surface.tsx'
 
 type KeyHook = MatchedHook<'ui.key', { readonly component: 'Pane' }>
 type PaneHook = MatchedHook<'ui.render', { readonly component: 'Pane' }>
@@ -171,9 +172,31 @@ export async function renderEditor($: EngineInterface, e: Parameters<PaneHook>[1
   const { isFocused } = e.props
   const { Box, Button, Input, Text } = $.ui.resolve(e)
 
+  let modulePicture = null
+  if (e.surface === 'terminal' || e.surface === 'desktop') {
+    const { Client } = $.ui.resolve(e)
+    // A surface can hand the pane no width, whatever the type says. A width too small then wraps more, where one too
+    // large would put chips past the edge of the pane. The column takes one cell of the pane.
+    const width = Number.isFinite(e.props.bodyColumns) ? e.props.bodyColumns - 1 : 48
+    const rows = pictureRows(picture, selection, width)
+    const heights = picture.map((_, line) => rows.filter(row => row?.line === line).length)
+    const props: SurfaceProps = { rows }
+    // The rows stand inside the module, where no key of the hook's tree reaches them, so the column holds a keyed box
+    // for each line, as tall as the rows of the line. The desktop app counts the rows of the column in the cell of the
+    // module's rows only inside the `Box` with `mono`.
+    modulePicture = (
+      <Box mono>
+        <Box flexDirection="column" gap={1} width={1}>
+          {heights.map((height, line) => <Box height={height} key={`line:${line}`} />)}
+        </Box>
+        <Client key="picture" module="./surface.tsx" props={props} />
+      </Box>
+    )
+  }
+
   return (
     <Box flexDirection="column" gap={1}>
-      {picture.map((line, index) => {
+      {modulePicture ?? picture.map((line, index) => {
         const isLineSelected = selection.line === index
 
         return (
