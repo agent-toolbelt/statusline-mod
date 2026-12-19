@@ -207,8 +207,10 @@ names it, so it can stand on any of the three lines. Each pool has a map of chip
 `rows.glyphs`, which gives a chip its glyph by the chip's name. The rows of subagents and of teammates share theirs.
 
 The plugin's store, a JSON file under the client's configuration directory, holds the layout under the key `layout`. One
-layout thus holds for each session and each project of that directory. The mod reads the key and writes nothing to it.
-While the key holds no layout, the mod draws the default layout:
+layout thus holds for each session and each project of that directory. The command `/chips` opens the
+[chip editor](../README.md#the-chip-editor), which changes the layout. The editor writes the key at each edit, its own
+session draws the edit at once, and each other session draws it within 10 seconds. While the key holds no layout, the
+mod draws the default layout:
 
 ```json
 {
@@ -311,7 +313,8 @@ layout hides it.
 
 ### With the default options
 
-The mod sends nothing over the network. It reads:
+The mod sends nothing over the network. It registers the command `/chips`, and it writes the layout to the plugin's
+store when a person edits it in the chip editor. It reads:
 
 - The effort and the token usage of each request of the main conversation, and the name of each tool call
 - The end of the session's transcript, 4 MiB at most, for the effort, the time and the token counts of the last request
@@ -319,7 +322,8 @@ The mod sends nothing over the network. It reads:
   `CLAUDE_CONFIG_DIR`, `FORCE_COLOR`, `FORCE_HYPERLINK`, `HOME`, `NO_COLOR`, `TERM_PROGRAM` and `USERPROFILE`
 - The git state of the session's directory and of each agent's directory, through `git` and the files of the git
   directory
-- The layout in the plugin's store, at the start of the session and each 10 seconds, as "The layout" describes
+- The layout in the plugin's store, at the start of the session, each 10 seconds and at each edit in the chip editor,
+  as "The layout" describes
 - The session's facts that the client gives a mod: the agent list, the context figures, the directory, the model, the
   `origin` remote, the rate limit windows and the start of the session
 
@@ -503,6 +507,13 @@ that word standing.
 **Cache age.** After a resume, `cache_age` counts from the time that the transcript gives for the last answer. That time
 is later than the start of the request, so the age reads too low, by the length of that answer at most. A resume after a
 request that failed takes `cache`, `cache_age` and `effort` from the request before it.
+
+**Chip editor.** The arrows of the chip editor select on the terminal alone, because the client raises the key events of
+a pane there alone. In the desktop app, in VS Code and in the mobile app the editor's letter keys take a click or a tap,
+and the selection stays on the first line. The picture shows sample data, the examples of the chip tables above, and no
+fact of the session. It shows each chip of the layout at once, so `cwd` stands beside `branch`, where the status line
+draws one of the two, and `usage_error` beside the usage figures. A chip can thus leave a line of the picture at a
+sample width where the status line keeps it.
 
 **Fetched chips.** `usage_account`, `usage_fable`, `usage_plan` and `usage_spend` need the client's own subscription
 login. A session has none of the four when an API key pays for it, on Bedrock and Vertex, while

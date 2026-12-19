@@ -39,6 +39,8 @@ of each subagent and each teammate in the agent list.
   waits hidden in the default layout
 - Optional usage limits line (off by default): the account email, the plan, the 5 hour and 7 day windows with reset
   countdowns, the weekly window of the Fable models and the extra-usage spend meter
+- A chip editor, `/chips`, that changes the order of the chips, the hidden chips, the glyphs and the order of the drops
+  of each line and each agent row with keys, on a picture of the lines with sample data
 - No build step: Claude Code loads the mod's TypeScript files as they are
 - No network use with the default options
 
@@ -118,8 +120,8 @@ A fetched figure keeps its fill color while its fetch is no older than 120 secon
 those are longer. After that the mod draws the figure in the comment color. A window leaves the line at its reset time,
 and the spend at the start of the next month.
 
-The account chip puts your email on screen. A [layout](docs/reference.md#the-layout) hides it with the name
-`usage_account` in `hidden` of the chip's line.
+The account chip puts your email on screen. With `usage_account` selected, `h` in the [chip editor](#the-chip-editor)
+hides it.
 
 The [reference](docs/reference.md#what-the-mod-reads-and-sends) holds the full rules: what the mod reads, sends and
 stores with the line on, how it follows a switch of the login, and when no request leaves.
@@ -138,17 +140,55 @@ The options are the plugin's settings in Claude Code. Change them in `/config` o
 | `usage_line` | boolean | `false` | Draw a third line with the usage limits of the subscription. |
 
 A layout decides, for each line of the status line and for the rows of subagents and of teammates, the order of the
-chips, the hidden chips, the glyphs and the order in which a line that is too wide drops its chips. The plugin's store,
-a JSON file under Claude Code's configuration directory, holds the layout, and the mod draws its default layout while
-the store holds none. This page describes the default layout. The reference prints it under
-[The layout](docs/reference.md#the-layout) with the rules of a layout, and under [Chips](docs/reference.md#chips) it has
-an example of each chip and says what it shows.
+chips, the hidden chips, the glyphs and the order in which a line that is too wide drops its chips. The
+[chip editor](#the-chip-editor) changes the layout, and until a person edits it the mod draws its default layout. This
+page describes the default layout. The reference prints it under [The layout](docs/reference.md#the-layout) with the
+rules of a layout, and under [Chips](docs/reference.md#chips) it has an example of each chip and says what it shows.
 
 The mod works on a timer of 10 seconds, so a `usage_fetch_interval_seconds` below 10 gives one fetch each 10 seconds.
 
 `git_timeout_ms` is the time limit of one `git` process, so a repository that hangs cannot hold a line back. The chips
 of a process that runs past the limit stay off the line until a later read gets its answer in time. Raise the value for
 a machine or a repository where `git` is slow.
+
+## The chip editor
+
+The command `/chips` opens the chip editor, a pane that changes the [layout](docs/reference.md#the-layout) with keys,
+also while a turn runs. The pane shows the five lines of the layout as a picture with sample data: the three lines of
+the status line from the top, then the row of a subagent and the row of a teammate. A heading names each line, and each
+chip of the layout shows its sample, also a chip whose fact the session does not have at the moment. The picture draws
+three kinds of chip dim: a hidden chip, which is also struck out, a usage chip while the option `usage_line` is off, and
+a chip that has left its line at the sample width.
+
+The selected line or chip draws as a colored bar. Under the picture a line names it in words, with the order of the
+drops of its line and the chips of that line that stay, and the next line gives the sample width, 160 cells at the
+start.
+
+| Key | Does |
+| --- | --- |
+| `Left`, `Right` | Selects the line or the chip before or behind, in the order of the picture |
+| `Up`, `Down` | Selects the line above or below |
+| `Shift+Left`, `k` | Moves the selected chip one place earlier, from the start of a line of the status line to the end of the line above, or moves the selected line of the status line up |
+| `Shift+Right`, `j` | Moves the selected chip one place later, from the end of a line of the status line to the start of the line below, or moves the selected line of the status line down |
+| `Shift+Up`, `Shift+Down` | Moves the selected chip to the end of the line of the status line above or below, or moves the selected line of the status line up or down |
+| `h` | Hides the selected chip, or shows it again |
+| `e`, `l` | Moves the selected chip earlier or later in the order of the drops of its line, so that it drops sooner or later |
+| `p` | Pins the selected chip, so that it never drops, or takes the pin off, so that it drops last |
+| `g` | Opens a text field for the glyph of the selected chip or line. Enter sets the glyph, 4 cells at most, and an emptied field sets no glyph |
+| `n`, `w` | Steps the sample width down or up by 20 cells, between 40 and 160 |
+| `Esc` | Closes the text field while it is open, else the pane |
+
+A chip of the status line moves across its three lines, and a chip of an agent row stays on its row. On a new line a
+chip keeps its hidden state and its pin, and a chip that can drop leaves first there. The rows of subagents and of
+teammates share the glyphs of their chips. A key that changes nothing for the selection draws dim.
+
+The editor writes each edit to the plugin's store, a JSON file under Claude Code's configuration directory, so one
+layout holds for each session and each project of that directory. The status line and the agent rows draw each edit at
+once, and each other session draws it within 10 seconds.
+
+The arrows select on the terminal alone. In the desktop app, in VS Code and in the mobile app the letter keys of the
+pane take a click or a tap, and the selection stays on the first line. While the pane does not hold the keyboard, its
+keys draw dim, and `/chips` gives them back.
 
 ## Colors
 
