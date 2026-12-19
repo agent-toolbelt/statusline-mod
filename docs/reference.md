@@ -136,6 +136,7 @@ The default layout gives the order of the drops: from a line that is too wide th
 | `elapsed` | `1m05s` | The time since the agent started |
 | `model` | `claude-sonnet-5-5` | The model's id |
 | `effort` | `medium` | The agent's effort, else the effort of its last request |
+| `description` | `Check the parser` | The description of the agent's task |
 
 Whether a row has a place chip, and which one, depends on the agent's directory:
 
@@ -157,15 +158,20 @@ when it repeats the name, so the row of an agent with no name shows the descript
 The share of a row's `context_tokens` counts against the window of the agent's model, because the client gives no
 compaction window of an agent.
 
+The default layout hides `description`. The row of an agent with no name of its own has none, since the description is
+its name. A row that shows `description` leaves `activity` out while the two read the same, so the row shows the
+description and the progress summary side by side once the client has a summary.
+
 The rows of subagents and the rows of teammates have a layout each. While a row is wider than the width that the client
 gives for it, the mod follows the order of the drops of the row's layout: at the turn of `activity` it cuts the chip
 short or takes it out, at the turn of each other chip it takes the chip out, and once the order is used up it cuts
 `name` short. The steps below are those of the default layout, in order:
 
-1. It takes out `type`.
-2. It cuts `activity` short and ends it with `…`, or takes it out when fewer than 6 of its cells would stay.
-3. It takes out `branch` or `cwd`, then `elapsed`, `effort`, `model`, `context_tokens` and `status`.
-4. It cuts `name` short and keeps 1 of its cells at least.
+1. It takes out `description`, where a layout shows it.
+2. It takes out `type`.
+3. It cuts `activity` short and ends it with `…`, or takes it out when fewer than 6 of its cells would stay.
+4. It takes out `branch` or `cwd`, then `elapsed`, `effort`, `model`, `context_tokens` and `status`.
+5. It cuts `name` short and keeps 1 of its cells at least.
 
 The mod draws the rows of subagents and teammates. Each row stays the client's own while `agent_rows` is off. Where the
 client's settings already draw a row, the mod's row takes the place of that drawing.
@@ -222,16 +228,26 @@ While the key holds no layout, the mod draws the default layout:
   "rows": {
     "glyphs": { "branch": "⎇", "cwd": "⌂" },
     "subagent": {
-      "chips": ["name", "type", "branch", "cwd", "status", "activity", "context_tokens", "elapsed", "model", "effort"],
-      "drop": ["type", "activity", "branch", "cwd", "elapsed", "effort", "model", "context_tokens", "status"],
+      "chips": [
+        "name", "type", "branch", "cwd", "status", "activity", "context_tokens", "elapsed", "model", "effort",
+        "description"
+      ],
+      "drop": [
+        "description", "type", "activity", "branch", "cwd", "elapsed", "effort", "model", "context_tokens", "status"
+      ],
       "glyph": "",
-      "hidden": []
+      "hidden": ["description"]
     },
     "teammate": {
-      "chips": ["name", "type", "branch", "cwd", "status", "activity", "context_tokens", "elapsed", "model", "effort"],
-      "drop": ["type", "activity", "branch", "cwd", "elapsed", "effort", "model", "context_tokens", "status"],
+      "chips": [
+        "name", "type", "branch", "cwd", "status", "activity", "context_tokens", "elapsed", "model", "effort",
+        "description"
+      ],
+      "drop": [
+        "description", "type", "activity", "branch", "cwd", "elapsed", "effort", "model", "context_tokens", "status"
+      ],
       "glyph": "",
-      "hidden": []
+      "hidden": ["description"]
     }
   }
 }

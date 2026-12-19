@@ -33,7 +33,8 @@ of each subagent and each teammate in the agent list.
   terminal)
 - Lines that fit the width that Claude Code gives the band and drop their least important chips first
 - Agent rows (on by default): one row per subagent and per teammate in the agent list, with its name, type, status,
-  latest activity, context usage, elapsed time, model and effort level
+  latest activity, context usage, elapsed time, model and effort level. A chip with the description of the agent's task
+  waits hidden in the default layout
 - Optional usage limits line (off by default): the account email, the plan, the 5 hour and 7 day windows with reset
   countdowns, the weekly window of the Fable models and the extra-usage spend meter
 - No build step: Claude Code loads the mod's TypeScript files as they are
@@ -226,8 +227,9 @@ keep their magenta.
 
 ### Agent rows
 
-The `name` is white, and `type`, `status`, `activity` and `elapsed` are comment. `branch`, `cwd`, `context_tokens`,
-`model` and `effort` follow the rules above. In a row, `context_tokens` has no glyph and `model` shows the model's id.
+The `name` is white, and `type`, `status`, `activity`, `elapsed` and `description` are comment. `branch`, `cwd`,
+`context_tokens`, `model` and `effort` follow the rules above. In a row, `context_tokens` has no glyph and `model` shows
+the model's id.
 
 ### Default branch detection
 
