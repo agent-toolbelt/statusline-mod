@@ -55,7 +55,8 @@ function bandLayout(lines: readonly Partial<LineLayout>[], glyphs = DEFAULT_LAYO
   }
 }
 
-const HIDDEN_MODEL = bandLayout([{ hidden: ['model'] }])
+// The list replaces the hidden list of the first default line, so it names `session_time`, which that line hides.
+const HIDDEN_MODEL = bandLayout([{ hidden: ['session_time', 'model'] }])
 const MODEL_FIRST = bandLayout([{ chips: ['model', 'context_tokens', 'cache', 'cache_age', 'effort'] }])
 
 test('the band draws the facts of a step', async ($, on) => {
@@ -195,6 +196,15 @@ test('a tick moves the cache age of a band on screen', async ($, on) => {
   await desktop.unmount()
 })
 
+// `TOKENS` starts the session 200 seconds before the clock.
+test('the session time counts from the start of the session', async ($, on) => {
+  const host = fakeHost(on, { usage: TOKENS })
+  host.store.set(LAYOUT_KEY, bandLayout([{ hidden: [] }]))
+  await startSession($, host)
+
+  expect(await bandChips($)).toContain('session:3m20s')
+})
+
 test('/clear drops the facts of the earlier conversation, and a compaction keeps them', async ($, on) => {
   const host = fakeHost(on)
   await startSession($, host)
@@ -311,7 +321,7 @@ test('an agent\'s session event leaves the facts alone', async ($, on) => {
 
 test('a band with no chip is the engine\'s node', async ($, on) => {
   const host = fakeHost(on)
-  host.store.set(LAYOUT_KEY, bandLayout([{ hidden: ['context_tokens', 'model'] }]))
+  host.store.set(LAYOUT_KEY, bandLayout([{ hidden: ['session_time', 'context_tokens', 'model'] }]))
   // Stands for the engine's own node, which the band yields to.
   on('ui.render', { component: 'AbovePrompt' }, ($$, e) => {
     const { Text } = $$.ui.resolve(e)

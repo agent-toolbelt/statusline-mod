@@ -20,6 +20,7 @@ export const EMPTY_SESSION: SessionFacts = {
   liveSession: null,
   liveWeek: null,
   model: null,
+  startedAt: null,
 }
 
 // What the band and the rows read while the state holds no environment: before the start work's write, or after one

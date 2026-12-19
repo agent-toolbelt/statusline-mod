@@ -16,6 +16,7 @@ export type SessionFacts = {
   liveSession: LiveWindow | null
   liveWeek: LiveWindow | null
   model: string | null
+  startedAt: number | null        // when the session began, as the client counts it
 }
 
 export type EnvFacts = {

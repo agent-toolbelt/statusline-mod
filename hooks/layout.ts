@@ -29,10 +29,10 @@ export const DEFAULT_LAYOUT: Layout = {
     glyphs: { branch: '⎇', context_tokens: '⌸', cwd: '⌂' },
     lines: [
       {
-        chips: ['context_tokens', 'cache', 'cache_age', 'model', 'effort'],
-        drop: ['cache', 'cache_age', 'effort'],
+        chips: ['context_tokens', 'cache', 'cache_age', 'model', 'effort', 'session_time'],
+        drop: ['session_time', 'cache', 'cache_age', 'effort'],
         glyph: '',
-        hidden: [],
+        hidden: ['session_time'],
       },
       {
         chips: ['cwd', 'branch', 'git_files', 'git_stash', 'git_sync', 'git_state', 'git_worktree'],

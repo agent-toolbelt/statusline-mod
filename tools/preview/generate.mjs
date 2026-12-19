@@ -38,6 +38,7 @@ const session = {
   liveSession: { percent: 23, resetsAt: NOW + 130 * MINUTE },
   liveWeek: { percent: 61, resetsAt: NOW + 3 * DAY },
   model: 'claude-fable-5-2',
+  startedAt: NOW - 130 * MINUTE,
 }
 
 const place = {

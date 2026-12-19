@@ -95,9 +95,9 @@ async function readModel($: EngineInterface): Promise<void> {
 // memory file. The client moves its compaction window inside a session with no event, as it can behind the first
 // response, so each read takes the window again.
 async function readUsage($: EngineInterface): Promise<void> {
-  const usage = await $.session.usage({ breakdown: 'summary' })
-  const compactWindow = usage.context.breakdown?.rawMaxTokens ?? null
-  await updateSession($, facts => ({ ...facts, ...measured(usage.context, usage.rateLimits), compactWindow }))
+  const { context, rateLimits, startedAt } = await $.session.usage({ breakdown: 'summary' })
+  const compactWindow = context.breakdown?.rawMaxTokens ?? null
+  await updateSession($, facts => ({ ...facts, ...measured(context, rateLimits), compactWindow, startedAt }))
 }
 
 // A transcript is never newer than a step this process saw, so a seed lands only where no step has landed yet, and

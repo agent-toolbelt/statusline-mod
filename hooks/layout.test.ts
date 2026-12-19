@@ -4,7 +4,10 @@ import type { Layout, LineLayout } from '../types/index.d.ts'
 import { DEFAULT_LAYOUT, toLayout } from './layout.ts'
 
 const [FIRST, SECOND, THIRD] = DEFAULT_LAYOUT.band.lines
-const FIRST_WITHOUT_MODEL: LineLayout = { ...FIRST, chips: ['context_tokens', 'cache', 'cache_age', 'effort'] }
+const FIRST_WITHOUT_MODEL: LineLayout = {
+  ...FIRST,
+  chips: ['context_tokens', 'cache', 'cache_age', 'effort', 'session_time'],
+}
 
 test('a chip that a layout does not name stands hidden at the end of its default line', () => {
   const stored: Layout = {
@@ -13,10 +16,10 @@ test('a chip that a layout does not name stands hidden at the end of its default
   }
 
   expect(toLayout(stored).band.lines[0]).toEqual({
-    chips: ['context_tokens', 'cache', 'cache_age', 'effort', 'model'],
-    drop: ['model', 'cache', 'cache_age', 'effort'],
+    chips: ['context_tokens', 'cache', 'cache_age', 'effort', 'session_time', 'model'],
+    drop: ['model', 'session_time', 'cache', 'cache_age', 'effort'],
     glyph: '',
-    hidden: ['model'],
+    hidden: ['session_time', 'model'],
   })
 })
 
@@ -28,10 +31,10 @@ test('a chip that another band line names stays off its default line', () => {
   }
 
   expect(toLayout(stored).band.lines[0]).toEqual({
-    chips: ['context_tokens', 'cache', 'cache_age', 'effort'],
-    drop: ['cache', 'cache_age', 'effort'],
+    chips: ['context_tokens', 'cache', 'cache_age', 'effort', 'session_time'],
+    drop: ['session_time', 'cache', 'cache_age', 'effort'],
     glyph: '',
-    hidden: [],
+    hidden: ['session_time'],
   })
 })
 

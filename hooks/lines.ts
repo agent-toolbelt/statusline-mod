@@ -117,9 +117,18 @@ export function effortChip(level: string | null): Chip | null {
   return level === null || color === undefined ? null : { name: 'effort', spans: [span(level, color, true)] }
 }
 
+function sessionTimeChip(facts: SessionFacts, now: number): Chip | null {
+  if (facts.startedAt === null) {
+    return null
+  }
+  return { name: 'session_time', spans: [span(`session:${formatDuration(now - facts.startedAt)}`, 'comment')] }
+}
+
 export function sessionChips(facts: SessionFacts, now: number): Chip[] {
-  return [contextChip(facts), cacheChip(facts), ageChip(facts, now), modelChip(facts), effortChip(facts.effort)]
-    .filter(chip => chip !== null)
+  return [
+    contextChip(facts), cacheChip(facts), ageChip(facts, now), modelChip(facts), effortChip(facts.effort),
+    sessionTimeChip(facts, now),
+  ].filter(chip => chip !== null)
 }
 
 function cwdChip(cwd: string, home: string | null, color: Color): Chip {
