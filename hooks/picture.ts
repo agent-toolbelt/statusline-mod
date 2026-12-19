@@ -103,7 +103,8 @@ export type PictureRow = { isBandLine: boolean; line: number; runs: readonly Run
 // The rows of the five lines from the first, with null for the empty row between two lines.
 export type PictureRows = readonly (PictureRow | null)[]
 
-// `chip` and `line` name the stop that the pointer carried, and `toLine` the line that takes it.
+// `chip` and `line` name the stop that the pointer carried. `toLine` is the line that takes a placed chip, or the line
+// whose place a moved line takes.
 export type PointerAct =
   | { act: 'line'; line: number; toLine: number }
   | { act: 'place'; before: string | null; chip: string; line: number; toLine: number }
