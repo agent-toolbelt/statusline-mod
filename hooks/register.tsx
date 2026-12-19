@@ -5,6 +5,7 @@ import type {
 import type { EnvFacts, LiveWindow, RemoteLink, SessionFacts } from '../types/index.d.ts'
 import { renderBand } from './band.tsx'
 import { refreshAgents, refreshOnTrigger, refreshPlace } from './collect.ts'
+import { openEditor, renderEditor } from './editor.tsx'
 import type { EnvVars } from './environment.ts'
 import { configPath, hasColor, hasTerminalLinks, homeDir, isCustomEndpoint } from './environment.ts'
 import { dropMeasured, usageRound } from './fetch.ts'
@@ -226,9 +227,11 @@ export const register: Register = (on, userConfig) => {
   const options = readOptions(userConfig)
   const { gitTimeoutMs } = options
 
+  // The band starts first, so a refused registration rejects the hook, which the client names, and the band still runs.
   on('session.start', async ($, e, next) => {
     const result = await next(e)
     void startWork($, options)
+    await $.command.register({ description: 'Edit the chips of the status line', immediate: true, name: 'chips' })
 
     return result
   })
@@ -310,6 +313,9 @@ export const register: Register = (on, userConfig) => {
     return result
   })
 
+  on('command.run', { command: 'chips' }, $ => openEditor($))
+
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => renderBand($, e, next, options))
   on('ui.render', { component: 'AgentRow' }, ($, e, next) => renderAgentRow($, e, next, options))
+  on('ui.render', { component: 'Pane', requestId: 'chips' }, ($, e) => renderEditor($, e, options))
 }

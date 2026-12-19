@@ -2,12 +2,11 @@ import type { SessionUsage } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import type { Layout, LineLayout } from '../types/index.d.ts'
 import { DEFAULT_LAYOUT, LAYOUT_KEY } from './layout.ts'
 import type { HostOptions } from './testing.ts'
 import {
-  bandChips, bandRows, contextBreakdown, drawBand, fakeHost, gitReads, gitRuns, mountBand, runStep, spanColor,
-  startSession, stepUsage,
+  bandChips, bandLayout, bandRows, contextBreakdown, drawBand, fakeHost, gitReads, gitRuns, mountBand, runStep,
+  spanColor, startSession, stepUsage,
 } from './testing.ts'
 
 const TRANSCRIPT = '/projects/app/session.jsonl'
@@ -45,15 +44,6 @@ const TOKENS = {
 
 function compactingAt(window: number): SessionUsage {
   return { ...TOKENS, context: { ...TOKENS.context, breakdown: contextBreakdown(window) } }
-}
-
-function bandLayout(lines: readonly Partial<LineLayout>[], glyphs = DEFAULT_LAYOUT.band.glyphs): Layout {
-  const [first, second, third] = DEFAULT_LAYOUT.band.lines
-
-  return {
-    ...DEFAULT_LAYOUT,
-    band: { glyphs, lines: [{ ...first, ...lines[0] }, { ...second, ...lines[1] }, { ...third, ...lines[2] }] },
-  }
 }
 
 // The list replaces the hidden list of the first default line, so it names `session_time`, which that line hides.

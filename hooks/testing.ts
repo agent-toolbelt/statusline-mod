@@ -1,11 +1,12 @@
 import type {
-  AgentInfo, ContextBreakdownDetail, On, ProcessRunResult, RenderPropsOf, SessionContextBreakdown, SessionUsage,
-  TurnStepResult, TurnUsage,
+  AgentInfo, CommandRunResult, ContextBreakdownDetail, On, ProcessRunResult, RenderPropsOf, RenderSurface,
+  SessionContextBreakdown, SessionUsage, TurnStepResult, TurnUsage, UiOpenResult,
 } from 'claude-code'
 import { expect, mock } from 'claude-code/testing'
 import type { Engine, FoundElement, MockClock, Mounted } from 'claude-code/testing'
 
-import { LAYOUT_KEY } from './layout.ts'
+import type { Layout, LineLayout } from '../types/index.d.ts'
+import { DEFAULT_LAYOUT, LAYOUT_KEY } from './layout.ts'
 import { SEPARATOR } from './palette.ts'
 
 // 2026-11-18T10:03:20.000Z, 200 seconds after a transcript row at 10:00.
@@ -82,6 +83,8 @@ export type FakeHost = {
   // rewrote has the change time 0.
   changes: Record<string, number>
   clock: MockClock
+  // The name of each command that the mod registered, and whether it runs while a turn runs, oldest first.
+  commands: { immediate: boolean; name: string }[]
   // What `session.authorize` answers, read at each call.
   credential: Kind | null
   // What `session.cwd` answers, read at each call. null leaves the call without an answer.
@@ -99,6 +102,10 @@ export type FakeHost = {
   listReads: number
   // What `session.model` answers, read at each call.
   model: string
+  // Each pane that the mod opened, with whether it asked for the keyboard and for Esc as its close, oldest first.
+  opens: { closeOnEscape: boolean; focus: boolean; id: string }[]
+  // What `ui.open` answers, read at each call.
+  placement: UiOpenResult
   // The path of each file read that the mod asked for, oldest first.
   reads: string[]
   // How many of the next reads of the stored layout reject, counted down by each one.
@@ -184,6 +191,7 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
     answers: { ...options.answers },
     changes: {},
     clock,
+    commands: [],
     credential: options.credential ?? null,
     cwd: options.cwd ?? null,
     dirs: new Set(options.dirs),
@@ -193,6 +201,8 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
     handleAsks: 0,
     listReads: 0,
     model: options.model ?? 'claude-fable-5-2',
+    opens: [],
+    placement: { isPlaced: true },
     reads: [],
     refusedLayoutReads: 0,
     refusedStoreReads: 0,
@@ -262,6 +272,14 @@ export function fakeHost(on: On, options: HostOptions = {}): FakeHost {
     return { value: { headers: { ...answer.headers }, ok: status >= 200 && status < 300, status, text } }
   })
 
+  on('command.register', (_, e) => {
+    host.commands.push({ immediate: e.immediate === true, name: e.name })
+    return { value: { command: e.name } }
+  })
+  on('ui.open', (_, e) => {
+    host.opens.push({ closeOnEscape: e.closeOnEscape === true, focus: e.focus === true, id: e.id })
+    return { value: host.placement }
+  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.measure', (_, e) => ({ changed: [...e.changed] }))
   on('classic.SessionStart', () => ({}))
@@ -430,6 +448,40 @@ export async function runStep($: Engine, host: FakeHost, step: Step): Promise<Tu
     read = await stream.next()
   }
   return read.value
+}
+
+// `/chips` as a person runs it at the prompt.
+export async function runChips($: Engine): Promise<CommandRunResult> {
+  return $.command.run({
+    args: '',
+    command: 'chips',
+    origin: { kind: 'composer' },
+    presentation: { columns: 120, isFullscreen: false },
+  })
+}
+
+const EDITOR_PROPS: RenderPropsOf['Pane'] = {
+  bodyColumns: 100,
+  isFocused: true,
+  placement: 'dock',
+  scroll: { bodyRows: 40, offset: 0 },
+  title: 'Chips',
+  view: {},
+}
+
+export async function mountEditor(
+  $: Engine, surface: RenderSurface = 'terminal',
+): Promise<Mounted<RenderSurface, 'Pane'>> {
+  return $.ui.mount({ component: 'Pane', plugin: 'statusline-mod', props: EDITOR_PROPS, requestId: 'chips', surface })
+}
+
+export function bandLayout(lines: readonly Partial<LineLayout>[], glyphs = DEFAULT_LAYOUT.band.glyphs): Layout {
+  const [first, second, third] = DEFAULT_LAYOUT.band.lines
+
+  return {
+    ...DEFAULT_LAYOUT,
+    band: { glyphs, lines: [{ ...first, ...lines[0] }, { ...second, ...lines[1] }, { ...third, ...lines[2] }] },
+  }
 }
 
 const BAND_PROPS: RenderPropsOf['AbovePrompt'] = {

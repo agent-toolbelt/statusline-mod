@@ -1,7 +1,10 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { AgentFacts, EnvFacts, Layout, PlaceFacts, SessionFacts, UsageFacts } from '../types/index.d.ts'
+import type {
+  AgentFacts, EditorState, EnvFacts, Layout, PlaceFacts, SessionFacts, UsageFacts,
+} from '../types/index.d.ts'
+import { WIDEST } from './edits.ts'
 import { isSame } from './json.ts'
 import { DEFAULT_LAYOUT } from './layout.ts'
 import { EMPTY_USAGE } from './usage.ts'
@@ -51,7 +54,10 @@ const UNREAD_LAYOUT: Layout = {
 
 const EMPTY_AGENTS: AgentFacts = { levels: {}, places: {} }
 
+const EMPTY_EDITOR: EditorState = { chip: null, line: 0, width: WIDEST }
+
 const AGENTS = { plugin: 'statusline-mod', key: 'agents' } as const
+const EDITOR = { plugin: 'statusline-mod', key: 'editor' } as const
 const ENV = { plugin: 'statusline-mod', key: 'env' } as const
 const LAYOUT = { plugin: 'statusline-mod', key: 'layout' } as const
 const NOW = { plugin: 'statusline-mod', key: 'now' } as const
@@ -62,6 +68,7 @@ const USAGE = { plugin: 'statusline-mod', key: 'usage' } as const
 // The engine's module scan takes a state call only for an atom that the file of the call declares, so each read and
 // write of the state goes through this file.
 const agents = atom(AGENTS, EMPTY_AGENTS)
+const editor = atom(EDITOR, EMPTY_EDITOR)
 const env = atom(ENV, UNREAD_ENV)
 const layout = atom(LAYOUT, UNREAD_LAYOUT)
 const now = atom(NOW, 0)
@@ -77,6 +84,10 @@ async function isHeld<T>(held: Promise<T>, value: T): Promise<boolean> {
 
 export async function readAgents($: EngineInterface): Promise<AgentFacts> {
   return read($, agents)
+}
+
+export async function readEditor($: EngineInterface): Promise<EditorState> {
+  return read($, editor)
 }
 
 export async function readEnv($: EngineInterface): Promise<EnvFacts> {
@@ -103,6 +114,12 @@ export async function readSession($: EngineInterface): Promise<SessionFacts> {
 
 export async function readUsage($: EngineInterface): Promise<UsageFacts> {
   return read($, usage)
+}
+
+export async function updateEditor(
+  $: EngineInterface, change: (editor: EditorState) => EditorState,
+): Promise<EditorState> {
+  return update($, editor, change)
 }
 
 export async function updateSession($: EngineInterface, change: (facts: SessionFacts) => SessionFacts): Promise<void> {

@@ -7,6 +7,11 @@ export type Edit = { layout: Layout; selection: Selection }
 const LINES = [0, 1, 2, 3, 4]
 const LAST_BAND_LINE = 2
 
+// 160 cells hold each sample line with its default glyphs, and the steps of 20 pass the common widths of a terminal.
+export const WIDEST = 160
+const NARROWEST = 40
+const WIDTH_STEP = 20
+
 export function lineOf(layout: Layout, line: number): LineLayout {
   const found = [...layout.band.lines, layout.rows.subagent, layout.rows.teammate][line]
   if (found === undefined) {
@@ -202,4 +207,8 @@ export function setGlyph(layout: Layout, selection: Selection, glyph: string): E
     }),
     line => ({ layout: withLine(layout, selection.line, { ...line, glyph }), selection }),
   )
+}
+
+export function stepWidth(width: number, by: -1 | 1): number {
+  return Math.min(Math.max(width + WIDTH_STEP * by, NARROWEST), WIDEST)
 }
