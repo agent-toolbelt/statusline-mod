@@ -244,9 +244,9 @@ export async function renderEditor(
     const rows = pictureRows(picture, selection, width)
     const heights = picture.map((_, line) => rows.filter(row => row?.line === line).length)
     const props: SurfaceProps = { rows, scroll: e.props.scroll }
-    // The rows stand inside the module, where no key of the hook's tree reaches them, so the column holds a keyed box
-    // for each line, as tall as the rows of the line. The desktop app counts the rows of the column in the cell of the
-    // module's rows only inside the `Box` with `mono`.
+    // `$.ui.scroll` reveals an element of the hook's tree by its key, and the rows stand inside the module, so the
+    // column holds a keyed box for each line, as tall as the rows of the line. The desktop app counts the rows of the
+    // column in the cell of the module's rows only inside the `Box` with `mono`.
     modulePicture = (
       <Box mono>
         <Box flexDirection="column" gap={1} width={1}>
