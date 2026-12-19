@@ -254,10 +254,16 @@ export const register: Register = (on, userConfig) => {
     return result
   })
 
-  // The event carries no breakdown, so the compaction window of the last read stays.
+  // The event carries no breakdown, so the compaction window of the last read stays. A model's window of another size
+  // comes from another model, whose compaction window the read behind the next step brings, and until then the chip
+  // shows the client's share.
   on('session.measure', async ($, e, next) => {
     const result = await next(e)
-    await updateSession($, facts => ({ ...facts, ...measured(e.context, e.rateLimits) })).catch(() => undefined)
+    await updateSession($, facts => ({
+      ...facts,
+      ...measured(e.context, e.rateLimits),
+      compactWindow: e.context.window === facts.contextWindow ? facts.compactWindow : null,
+    })).catch(() => undefined)
 
     return result
   })

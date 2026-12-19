@@ -112,6 +112,18 @@ test('a measurement keeps the compaction window', async ($, on) => {
   expect(await bandChips($)).toContain('⌸ 500K/1M (125%)')
 })
 
+test('a measurement with the window of another model shows the client\'s share', async ($, on) => {
+  const host = fakeHost(on, { usage: compactingAt(400000) })
+  await startSession($, host)
+  await $.session.measure({
+    changed: ['context'],
+    context: { percent: 85, tokens: 170000, window: 200000 },
+    rateLimits: [],
+  })
+
+  expect(await bandChips($)).toContain('⌸ 170K/200K (85%)')
+})
+
 test('the mod asks for the local estimate of the breakdown alone', async ($, on) => {
   const host = fakeHost(on)
   await startSession($, host)
