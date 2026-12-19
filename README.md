@@ -187,9 +187,16 @@ layout holds for each session and each project of that directory. The status lin
 once, and each other session draws it within 10 seconds. A `git_commit` or a `git_lines` that an edit shows draws later,
 with the next read of the session's directory, within 10 seconds after the session draws the edit.
 
-The arrows select on the terminal alone. In the desktop app, in VS Code and in the mobile app the letter keys of the
-pane take a click or a tap, and the selection stays on the line that it starts on, the first line of the status line,
-which `j` and `k` can move. While the pane does not hold the keyboard, its keys draw dim, and `/chips` gives them back.
+On the terminal and in the desktop app, a click on a line or on a chip selects it, and a drag moves a chip in front of
+the chip that it is released on, or to the end of the line whose heading it is released on. A drag of the heading of a
+line of the status line moves that line to the place of the line that it is released on. The terminal reports the mouse
+in Claude Code's fullscreen layout, which `/tui fullscreen` switches on, so outside that layout the keys alone edit. In
+VS Code and in the mobile app each line and each chip is a button that selects it, and its label names in words what the
+bar and the dim look show on the terminal: selected, hidden, switched off by `usage_line` or gone at the sample width.
+
+The arrows select on the terminal alone, and the pane follows the selection of the arrows, so the line that an arrow
+selects stays in view on a narrow terminal. In the desktop app, in VS Code and in the mobile app the letter keys of the
+pane take a click or a tap. While the pane does not hold the keyboard, its keys draw dim, and `/chips` gives them back.
 
 ## Colors
 
