@@ -187,8 +187,8 @@ layout holds for each session and each project of that directory. The status lin
 once, and each other session draws it within 10 seconds.
 
 The arrows select on the terminal alone. In the desktop app, in VS Code and in the mobile app the letter keys of the
-pane take a click or a tap, and the selection stays on the first line. While the pane does not hold the keyboard, its
-keys draw dim, and `/chips` gives them back.
+pane take a click or a tap, and the selection stays on the line that it starts on, the first line of the status line,
+which `j` and `k` can move. While the pane does not hold the keyboard, its keys draw dim, and `/chips` gives them back.
 
 ## Colors
 

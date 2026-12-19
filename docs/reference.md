@@ -510,10 +510,10 @@ request that failed takes `cache`, `cache_age` and `effort` from the request bef
 
 **Chip editor.** The arrows of the chip editor select on the terminal alone, because the client raises the key events of
 a pane there alone. In the desktop app, in VS Code and in the mobile app the editor's letter keys take a click or a tap,
-and the selection stays on the first line. The picture shows sample data, the examples of the chip tables above, and no
-fact of the session. It shows each chip of the layout at once, so `cwd` stands beside `branch`, where the status line
-draws one of the two, and `usage_error` beside the usage figures. A chip can thus leave a line of the picture at a
-sample width where the status line keeps it.
+and the selection stays on the line that it starts on, the first line of the status line, which `j` and `k` can move.
+The picture shows sample data, the examples of the chip tables above, and no fact of the session. It shows each chip of
+the layout at once, so `cwd` stands beside `branch`, where the status line draws one of the two, and `usage_error`
+beside the usage figures. A chip can thus leave a line of the picture at a sample width where the status line keeps it.
 
 **Fetched chips.** `usage_account`, `usage_fable`, `usage_plan` and `usage_spend` need the client's own subscription
 login. A session has none of the four when an API key pays for it, on Bedrock and Vertex, while
