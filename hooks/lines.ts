@@ -1,6 +1,7 @@
 import type { GitFacts, LineLayout, PlaceFacts, SessionFacts } from '../types/index.d.ts'
 import { cellWidth, fitLine } from './fit.ts'
 import { displayPath, formatDuration, formatTokens, modelLabel } from './format.ts'
+import { shownChips } from './layout.ts'
 import type { Chip, Color, Span } from './palette.ts'
 import { fillColor, span } from './palette.ts'
 import type { Meter, SpendMeter, UsageView } from './usage.ts'
@@ -339,9 +340,8 @@ function layoutChips(
   chips: readonly Chip[], line: LineLayout, glyphs: Readonly<Record<string, string>>,
 ): Chip[] {
   const byName = new Map(chips.map(chip => [chip.name, chip]))
-  const hidden = new Set(line.hidden)
 
-  return line.chips.filter(name => !hidden.has(name)).map(name => byName.get(name)).filter(chip => chip !== undefined)
+  return shownChips(line).map(name => byName.get(name)).filter(chip => chip !== undefined)
     .map(chip => withGlyph(chip, glyphs[chip.name] ?? ''))
 }
 

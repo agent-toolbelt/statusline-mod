@@ -187,7 +187,12 @@ export function toLayout(value: unknown): Layout {
   }
 }
 
-// The rule by which `layoutChips` of hooks/lines.ts draws a chip.
+export function shownChips(line: LineLayout): string[] {
+  const hidden = new Set(line.hidden)
+
+  return line.chips.filter(name => !hidden.has(name))
+}
+
 export function isShownOnBand(layout: Layout, chip: string): boolean {
-  return layout.band.lines.some(line => line.chips.includes(chip) && !line.hidden.includes(chip))
+  return layout.band.lines.some(line => shownChips(line).includes(chip))
 }
