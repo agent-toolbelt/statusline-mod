@@ -35,7 +35,8 @@ request of a new conversation, and a resumed conversation takes them from the en
 before its first request and after `/clear`, the chip shows dashes in the comment color, such as `⌸ -/1M (-%)`.
 
 The client compacts the conversation at a window that can be smaller than the model's, and the share counts against that
-window. A share above 100% shows as it is, as in `⌸ 412K/1M (103%)` for a compaction window of 400K. While the mod holds
+window. Its automatic compaction starts some way ahead of that window, so the client compacts before the share reaches
+100%. A share above 100% shows as it is, as in `⌸ 412K/1M (103%)` for a compaction window of 400K. While the mod holds
 no compaction window, the share counts against the model's window. The client can move the window inside a session, and
 the chip follows the move with the next request.
 
