@@ -9,9 +9,9 @@ import { SAMPLE_BAND, SAMPLE_ROW, SAMPLE_USAGE } from './sample.ts'
 
 type Mark = 'hidden' | 'kept' | 'left' | 'missing'
 type PictureChip = { mark: Mark; name: string; spans: readonly Span[] }
-export type PictureLine = { chips: PictureChip[]; glyph: Span | null; heading: string }
+export type PictureLine = { chips: PictureChip[]; glyph: Span | null; heading: string; isBandLine: boolean }
 
-type Pool = { glyphs: Readonly<Record<string, string>>; sample: ReadonlyMap<string, Chip> }
+type Pool = { glyphs: Readonly<Record<string, string>>; isBandLine: boolean; sample: ReadonlyMap<string, Chip> }
 
 function byName(chips: readonly Chip[]): ReadonlyMap<string, Chip> {
   return new Map(chips.map(chip => [chip.name, chip]))
@@ -43,15 +43,20 @@ function pictureChip(
 function pictureLine(
   heading: string, line: LineLayout, pool: Pool, fitted: readonly Chip[],
 ): PictureLine {
-  return { chips: line.chips.map(name => pictureChip(name, line, pool, fitted)), glyph: lineGlyph(line), heading }
+  return {
+    chips: line.chips.map(name => pictureChip(name, line, pool, fitted)),
+    glyph: lineGlyph(line),
+    heading,
+    isBandLine: pool.isBandLine,
+  }
 }
 
 // Each line is fitted as the band or the row fits it, over the sample chips that the band would draw, so a chip that
 // leaves at the sample width is one that the band drops at that width.
 export function buildPicture(layout: Layout, width: number, hasUsageLine: boolean): PictureLine[] {
   const { band, rows } = layout
-  const bandPool: Pool = { glyphs: band.glyphs, sample: BAND_SAMPLE }
-  const rowPool: Pool = { glyphs: rows.glyphs, sample: ROW_SAMPLE }
+  const bandPool: Pool = { glyphs: band.glyphs, isBandLine: true, sample: BAND_SAMPLE }
+  const rowPool: Pool = { glyphs: rows.glyphs, isBandLine: false, sample: ROW_SAMPLE }
   const drawn = hasUsageLine ? WITH_USAGE : SAMPLE_BAND
   const fitRow = rowFit(SAMPLE_ROW, rows.glyphs)
   const bandLine = (heading: string, line: LineLayout) =>
@@ -79,10 +84,16 @@ export type RunLook =
 
 export type Run = { cells: number; look: RunLook; stop: Selection | null; text: string }
 
-export type PictureRow = { line: number; runs: readonly Run[] }
+export type PictureRow = { isBandLine: boolean; line: number; runs: readonly Run[] }
 
 // The rows of the five lines from the first, with null for the empty row between two lines.
 export type PictureRows = readonly (PictureRow | null)[]
+
+// `chip` and `line` name the stop that the pointer carried, and `toLine` the line that takes it.
+export type PointerAct =
+  | { act: 'line'; line: number; toLine: number }
+  | { act: 'place'; before: string | null; chip: string; line: number; toLine: number }
+  | { act: 'select'; chip: string | null; line: number }
 
 function textRun(text: string, color: string | null): Run {
   return { cells: cellWidth(text), look: { color, kind: 'text' }, stop: null, text }
@@ -136,7 +147,7 @@ function lineRows(picture: PictureLine, line: number, selection: Selection, widt
       rows.push(row)
     }
   }
-  return rows.map(runs => ({ line, runs }))
+  return rows.map(runs => ({ isBandLine: picture.isBandLine, line, runs }))
 }
 
 export function pictureRows(picture: readonly PictureLine[], selection: Selection, width: number): PictureRows {

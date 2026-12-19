@@ -1,16 +1,18 @@
-import type { CommandRunResult, EngineInterface, MatchedHook, PaneOpenArgs, UiKeyResult } from 'claude-code'
+import type {
+  CommandRunResult, EngineInterface, MatchedHook, PaneOpenArgs, UiKeyResult, UiMessageResult,
+} from 'claude-code'
 
 import type { Layout } from '../types/index.d.ts'
 import type { Edit, Selection } from './edits.ts'
 import {
-  glyphOf, heldSelection, lineOf, moveSelected, moveToBandLine, setGlyph, stepDrop, stepLine, stepStop, stepWidth,
-  switchHidden, switchPin,
+  glyphOf, heldSelection, lineOf, moveSelected, moveToBandLine, placeBandLine, placeChip, setGlyph, stepDrop, stepLine,
+  stepStop, stepWidth, switchHidden, switchPin,
 } from './edits.ts'
 import { isSame } from './json.ts'
 import { LAYOUT_KEY, toLayout } from './layout.ts'
 import type { Options } from './options.ts'
 import { HEX, SEPARATOR } from './palette.ts'
-import type { PictureLine } from './picture.ts'
+import type { PictureLine, PointerAct } from './picture.ts'
 import { buildPicture, pictureRows } from './picture.ts'
 import type { Order } from './state.ts'
 import { readEditor, readLayout, updateEditor, writeLayout } from './state.ts'
@@ -130,10 +132,33 @@ export async function closeField($: EngineInterface): Promise<void> {
   await updateEditor($, state => ({ ...state, isFieldOpen: false }))
 }
 
-// A write that the store refuses rejects ahead of the close, so the field stays open with the person's text.
+// A write that the store refuses rejects ahead of the close, so the field stays open with the person's text. An act of
+// the pointer that ran ahead of the submit in the order closed the field and selected the stop of the click, where
+// the text would not belong.
 async function submitGlyph($: EngineInterface, text: string): Promise<void> {
+  if (!(await readEditor($)).isFieldOpen) {
+    return
+  }
   await runEdit($, (layout, selection) => setGlyph(layout, selection, text))
   await closeField($)
+}
+
+// An open text field closes with no edit, because it opened with the glyph of another stop, and Enter would write its
+// text to the stop of the act.
+async function runPointer($: EngineInterface, act: PointerAct): Promise<void> {
+  await closeField($)
+  await select($, () => ({ chip: act.act === 'line' ? null : act.chip, line: act.line }))
+  if (act.act === 'place') {
+    await runEdit($, (layout, selection) => placeChip(layout, selection, act.toLine, act.before))
+  } else if (act.act === 'line') {
+    await runEdit($, (layout, selection) => placeBandLine(layout, selection, act.toLine))
+  }
+}
+
+export async function pointerInEditor($: EngineInterface, data: unknown, inOrder: Order): Promise<UiMessageResult> {
+  await inOrder(() => runPointer($, data as PointerAct))
+
+  return {}
 }
 
 // Esc in an open field closes the field and leaves the pane open. With the field closed, Esc goes on to the client,
@@ -180,7 +205,7 @@ export async function renderEditor($: EngineInterface, e: Parameters<PaneHook>[1
     const width = Number.isFinite(e.props.bodyColumns) ? e.props.bodyColumns - 1 : 48
     const rows = pictureRows(picture, selection, width)
     const heights = picture.map((_, line) => rows.filter(row => row?.line === line).length)
-    const props: SurfaceProps = { rows }
+    const props: SurfaceProps = { rows, scroll: e.props.scroll }
     // The rows stand inside the module, where no key of the hook's tree reaches them, so the column holds a keyed box
     // for each line, as tall as the rows of the line. The desktop app counts the rows of the column in the cell of the
     // module's rows only inside the `Box` with `mono`.

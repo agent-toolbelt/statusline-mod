@@ -28,10 +28,12 @@ function textOf(node: RenderNode): string {
 }
 
 // The module draws one `Text` per row in its root `Box`, and a row of one space between two lines.
-async function lineText(ui: Editor, index: number): Promise<string | undefined> {
-  const rows = childrenOf(await ui.drawn({ in: 'picture' })).map(textOf)
+async function rowTexts(ui: Editor): Promise<string[]> {
+  return childrenOf(await ui.drawn({ in: 'picture' })).map(textOf)
+}
 
-  return rows.join('\n').split('\n \n')[index]
+async function lineText(ui: Editor, index: number): Promise<string | undefined> {
+  return (await rowTexts(ui)).join('\n').split('\n \n')[index]
 }
 
 async function narrow(ui: Editor, presses: number): Promise<void> {
@@ -51,6 +53,40 @@ async function field(ui: Editor): Promise<{ key: string; value: unknown }> {
 
 async function submit(ui: Editor, text: string): Promise<void> {
   await ui.input({ key: (await field(ui)).key, text })
+}
+
+type Point = { x: number; y: number }
+
+// The kit lays a `Client` out at 0 by 0 until a resize, where the client lays the region out as wide as what the
+// module draws.
+async function layOut(ui: Editor): Promise<string[]> {
+  const rows = await rowTexts(ui)
+  await ui.resize({ columns: Math.max(...rows.map(row => row.length)), in: 'picture', rows: rows.length })
+
+  return rows
+}
+
+// The first or the last cell of a text in the rows of the picture, where each character of a row takes one cell.
+function cellOf(rows: readonly string[], text: string, end: 'first' | 'last' = 'first'): Point {
+  const y = rows.findIndex(row => row.includes(text))
+  const x = rows[y]?.indexOf(text)
+  if (x === undefined) {
+    throw new Error(`The picture draws no ${text}`)
+  }
+  return { x: end === 'first' ? x : x + text.length - 1, y }
+}
+
+// Both events start before either is awaited, so they reach the module inside one frame, as a quick click does.
+async function click(ui: Editor, at: Point): Promise<void> {
+  const down = ui.pointer({ button: 'left', in: 'picture', type: 'down', ...at })
+  const up = ui.pointer({ button: 'left', in: 'picture', type: 'up', ...at })
+  await Promise.all([down, up])
+}
+
+async function drag(ui: Editor, from: Point, to: Point): Promise<void> {
+  await ui.pointer({ button: 'left', in: 'picture', type: 'down', ...from })
+  await ui.pointer({ button: 'left', in: 'picture', type: 'move', ...to })
+  await ui.pointer({ button: 'left', in: 'picture', type: 'up', ...to })
 }
 
 test('/chips opens the pane with the keyboard and with Esc as its close', async ($, on) => {
@@ -289,4 +325,110 @@ test('an edit during a tick\'s read stays on screen', NO_LINKS, async ($, on) =>
   await press
 
   expect(await bandRows($)).toEqual(PLACE_FIRST)
+})
+
+test('a click on either end of a chip selects the chip', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  const ui = await mountEditor($)
+  await click(ui, cellOf(await layOut(ui), 'cache:97%', 'last'))
+  await ui.press({ key: 'h' })
+  await click(ui, cellOf(await layOut(ui), 'Fable 5.2'))
+  await ui.press({ key: 'h' })
+
+  expect(toLayout(host.store.get(LAYOUT_KEY)).band.lines[0].hidden).toEqual(['session_time', 'cache', 'model'])
+})
+
+test('a click on a heading selects the line', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  const ui = await mountEditor($)
+  await click(ui, cellOf(await layOut(ui), 'Line 2'))
+  await ui.press({ key: 'j' })
+  const [first, second, third] = DEFAULT_LAYOUT.band.lines
+
+  expect(toLayout(host.store.get(LAYOUT_KEY)).band.lines).toEqual([first, third, second])
+})
+
+test('a drag lands in front of the chip that it is released on', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  const ui = await mountEditor($)
+  const before = await layOut(ui)
+  await drag(ui, cellOf(before, 'high'), cellOf(before, 'cache:97%'))
+
+  expect(toLayout(host.store.get(LAYOUT_KEY)).band.lines[0].chips).toEqual([
+    'context_tokens', 'effort', 'cache', 'cache_age', 'model', 'session_time',
+  ])
+
+  const after = await layOut(ui)
+  await drag(ui, cellOf(after, 'cache:97%'), cellOf(after, 'Fable 5.2'))
+
+  expect(toLayout(host.store.get(LAYOUT_KEY)).band.lines[0].chips).toEqual([
+    'context_tokens', 'effort', 'cache_age', 'cache', 'model', 'session_time',
+  ])
+})
+
+test('a drag onto a heading puts the chip at the end of that line', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  const ui = await mountEditor($)
+  const rows = await layOut(ui)
+  await drag(ui, cellOf(rows, 'Fable 5.2'), cellOf(rows, 'Line 2'))
+  const [first, second] = toLayout(host.store.get(LAYOUT_KEY)).band.lines
+  const { chips, drop } = DEFAULT_LAYOUT.band.lines[1]
+
+  expect(first.chips).toEqual(['context_tokens', 'cache', 'cache_age', 'effort', 'session_time'])
+  expect(second).toMatchObject({ chips: [...chips, 'model'], drop })
+})
+
+test('a chip of the status line does not land on a row', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  const ui = await mountEditor($)
+  const rows = await layOut(ui)
+  await drag(ui, cellOf(rows, 'high'), cellOf(rows, 'Explore'))
+
+  expect(host.store.has(LAYOUT_KEY)).toBe(false)
+})
+
+test('a drag of a heading puts the line in the place of another line', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  const ui = await mountEditor($)
+  const rows = await layOut(ui)
+  await drag(ui, cellOf(rows, 'Line 1'), cellOf(rows, 'Line 3'))
+  const [first, second, third] = DEFAULT_LAYOUT.band.lines
+
+  expect(toLayout(host.store.get(LAYOUT_KEY)).band.lines).toEqual([second, third, first])
+})
+
+test('a release outside the picture changes nothing', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  // The first line takes two rows, so `cache:97%` stands on the row above the window and `high` on the first row in it.
+  const ui = await mountEditor($, 'terminal', { bodyColumns: 60, scroll: { bodyRows: 40, offset: 1 } })
+  const rows = await layOut(ui)
+  const high = cellOf(rows, 'high')
+  await drag(ui, high, { x: high.x, y: rows.length - 1 + 10 })
+  await drag(ui, high, { x: -1, y: high.y })
+  await drag(ui, high, cellOf(rows, 'cache:97%'))
+
+  expect(host.store.has(LAYOUT_KEY)).toBe(false)
+  expect((await chip(ui, /^Fable 5\.2$/)).text).toBe('Fable 5.2')
+
+  await ui.press({ key: 'h' })
+
+  expect(toLayout(host.store.get(LAYOUT_KEY)).band.lines[0].hidden).toEqual(['session_time', 'effort'])
+})
+
+test('a click with the field open closes the field and sets no glyph', async ($, on) => {
+  const host = fakeHost(on)
+  await startSession($, host)
+  const ui = await mountEditor($)
+  await ui.press({ key: 'g' })
+  await click(ui, cellOf(await layOut(ui), 'Fable 5.2'))
+
+  expect(await ui.find({ type: 'Input' })).toBeUndefined()
+  expect(host.store.has(LAYOUT_KEY)).toBe(false)
 })
