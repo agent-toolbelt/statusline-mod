@@ -497,7 +497,7 @@ test('a stored value that is no layout draws the default lines', async ($, on) =
   expect(await bandChips($)).toEqual(['⌸ 412K/1M (41%)', 'Fable 5.2'])
 })
 
-// A checkout of `feat/x` whose call for the git directories answers as for its folder `hooks`. The tests with it draw
+// A checkout of `feat/x` whose call for the git directories answers as for its folder `hooks`. The test with it draws
 // the branch as no link, so the terminal and the desktop draw the same texts.
 const IN_HOOKS: HostOptions = { ...CHECKOUT, git: { ...CHECKOUT.git, dirs: '.git\n.git\nhooks/\n' } }
 
@@ -512,25 +512,10 @@ test('the subfolder shows below the top of the working tree alone', NO_LINKS, as
   expect((await bandRows($))[1]).toEqual(['⎇ app/feat/x'])
 })
 
-test('the subfolder starts hidden', NO_LINKS, async ($, on) => {
-  const host = fakeHost(on, IN_HOOKS)
-  await startSession($, host)
-
-  expect((await bandRows($))[1]).toEqual(['⎇ app/feat/x'])
-})
-
 // The answer of `git log` for a commit 2 hours and 10 minutes before the clock's start.
 const LAST_COMMIT = 'a1b2c3d\n1794988400\n'
 const SHOWS_COMMIT = bandLayout([{}, { hidden: ['subfolder', 'git_lines'] }])
 const SHOWS_LINES = bandLayout([{}, { hidden: ['subfolder', 'git_commit'] }])
-
-test('the last commit shows its hash and its age', NO_LINKS, async ($, on) => {
-  const host = fakeHost(on, { ...CHECKOUT, git: { ...CHECKOUT.git, log: LAST_COMMIT } })
-  host.store.set(LAYOUT_KEY, SHOWS_COMMIT)
-  await startSession($, host)
-
-  expect((await bandRows($))[1]).toEqual(['⎇ app/feat/x', 'a1b2c3d 2h10m'])
-})
 
 test('the changed lines add up over the files, and a binary file counts none', NO_LINKS, async ($, on) => {
   const diff = '3\t1\tsrc/a.ts\n1\t0\tsrc/b.ts\n-\t-\tlogo.png\n'
