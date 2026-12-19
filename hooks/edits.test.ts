@@ -100,6 +100,7 @@ test('a band line moves down and takes the selection along', () => {
 
   expect(layout.band.lines).toEqual([SECOND, FIRST, THIRD])
   expect(selection).toEqual({ chip: null, line: 1 })
+  expect(moveToBandLine(DEFAULT_LAYOUT, { chip: null, line: 0 }, 1).layout.band.lines).toEqual([SECOND, FIRST, THIRD])
   expect(moveSelected(DEFAULT_LAYOUT, { chip: null, line: 2 }, 1).layout).toEqual(DEFAULT_LAYOUT)
 })
 
