@@ -36,7 +36,6 @@ const EDIT_KEYS: readonly { edit: EditOf; hotkey: string; label: string }[] = [
 
 type Arrow = { by: -1 | 1; isAcrossLines: boolean }
 
-// Left and Right walk the stops of the picture, Up and Down go from line to line.
 const ARROWS: Readonly<Record<string, Arrow>> = {
   down: { by: 1, isAcrossLines: true },
   left: { by: -1, isAcrossLines: false },
