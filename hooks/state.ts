@@ -94,8 +94,10 @@ export async function readPlace($: EngineInterface): Promise<PlaceFacts | null> 
   return read($, place)
 }
 
+// The state of a session outlives a reload of the mod, so a value that an earlier version stored lacks each field
+// added since, and the merge reads such a field as null.
 export async function readSession($: EngineInterface): Promise<SessionFacts> {
-  return read($, session)
+  return { ...EMPTY_SESSION, ...(await read($, session)) }
 }
 
 export async function readUsage($: EngineInterface): Promise<UsageFacts> {
