@@ -24,6 +24,8 @@ of each subagent and each teammate in the agent list.
   the conversation, prompt-cache share, cache age, model and effort level on top, and below them the working directory,
   or the git branch with its repository name, working tree file counts, stash, sync, operation state and a mark for a
   linked worktree
+- Four more chips that wait hidden in the default layout: the session's time, the subfolder, the last commit and the
+  changed lines
 - A fixed 24-bit palette that does not depend on the terminal's own colors, with `NO_COLOR` respected
 - Chips that stay hidden while the mod has no data for them, so a clean repository gives a short line and a merge
   conflict or an expired prompt cache stands out. The context chip keeps its place with dashes until the first count
@@ -43,8 +45,9 @@ of each subagent and each teammate in the agent list.
 ## Requirements
 
 - Claude Code 2.1.346 or later
-- `git` on the path for the file, stash, sync and conflict chips and for the `branch` chip of an agent row (without it,
-  the second line still shows the repository, the branch, a linked worktree and an operation in progress)
+- `git` on the path for the file, stash, sync and conflict chips, for `git_commit`, `git_lines` and `subfolder`, and
+  for the `branch` chip of an agent row (without it, the second line still shows the repository, the branch, a linked
+  worktree and an operation in progress)
 
 ## Installation
 
@@ -151,8 +154,8 @@ a machine or a repository where `git` is slow.
 
 The mod draws each chip from one fixed 24-bit palette, so a color means the same thing wherever it appears. Labels,
 separators and values that need no attention stay in the muted comment tone. A chip takes a saturated color only where
-its value carries information. A glyph takes the comment color, apart from the glyph of `branch` and of `cwd`, which
-takes the color of the chip's first part.
+its value carries information. A glyph takes the comment color, apart from the glyph of `branch`, of `cwd` and of
+`subfolder`, which takes the color of the chip's first part.
 
 | Name | Hex | Role |
 | --- | --- | --- |
@@ -179,6 +182,7 @@ The tables below list the chips of each line from left to right.
 | `cache_age` | Label comment. The age is comment, then amber and then red, at the marks of the main conversation's cache lifetime (below) |
 | `model` | Magenta |
 | `effort` | Bold magenta at `high`, `xhigh` and `max`, bold comment at `low` and `medium`, hidden for any other value |
+| `session_time` | Label and time comment |
 
 The marks of `cache_age` follow the lifetime of the prompt cache that the main conversation's requests use. The token
 usage of a request counts the tokens that the request wrote to the cache at each of the two lifetimes, and the mod takes
@@ -205,6 +209,9 @@ A start that lies ahead of the clock hides the chip.
 | `git_sync` | Comment, because the counts ahead and behind call for no action |
 | `git_state` | Bold red for `conflict`, bold amber for `cherry-pick`, `merge`, `rebase` and `revert` |
 | `git_worktree` | Amber |
+| `subfolder` | Cyan, the glyph `⌂` included |
+| `git_commit` | Comment |
+| `git_lines` | `+added` green, `-removed` red, the glyph `Δ` comment |
 
 ### Third line
 

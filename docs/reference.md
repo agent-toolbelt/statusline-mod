@@ -27,6 +27,7 @@ drops that the default layout gives.
 | `cache_age` | `cache_age:3m12s` | The time since the last request started |
 | `model` | `Fable 5.2` | The model |
 | `effort` | `high` | The effort of the last request |
+| `session_time` | `session:2h10m` | The time since the session started |
 
 `cache`, `cache_age` and `effort` describe the last request of the main conversation. They stay hidden until the first
 request of a new conversation, and a resumed conversation takes them from the end of its transcript.
@@ -46,8 +47,11 @@ color at two marks, which the README lists under [First line](../README.md#first
 The client gives a mod the model's id alone, so the chip shows a label made from the id: `claude-fable-5-2` reads
 `Fable 5.2`, and `claude-haiku-4-5-20251001` reads `Haiku 4.5`. The mod shows an id of a different form as it is.
 
-The default layout gives the order of the drops: from a line that is too wide the mod drops `cache`, then `cache_age`,
-then `effort`. `context_tokens` and `model` stay.
+The default layout hides `session_time`. The chip counts from the start that the client gives for the session: its
+launch, for a resumed session its first launch, and the moment of a `/clear`, which starts the count over.
+
+The default layout gives the order of the drops: from a line that is too wide the mod drops `session_time`, then
+`cache`, `cache_age` and `effort`. `context_tokens` and `model` stay.
 
 ### Line 2, the place
 
@@ -60,6 +64,9 @@ then `effort`. `context_tokens` and `model` stay.
 | `git_sync` | `sync:+1/-2` | The commits ahead of the upstream branch and behind it |
 | `git_state` | `rebase` | An operation in progress: `cherry-pick`, `conflict`, `merge`, `rebase` or `revert` |
 | `git_worktree` | `gwt` | A linked worktree |
+| `subfolder` | `⌂ hooks/` | The session's directory below the top of the working tree |
+| `git_commit` | `a1b2c3d 2h10m` | The last commit, with its short hash and its age |
+| `git_lines` | `Δ +120 -30` | The lines that the working tree adds and removes against the last commit |
 
 The line starts with `branch` inside a git repository whose branch the mod can read, and with `cwd` anywhere else. The
 repository's name comes from the `origin` remote, and from the repository's folder where there is no such remote. The
@@ -71,14 +78,19 @@ The mod draws the name of a default branch in green and the name of each other b
 
 The `+` count of `git_files` includes the untracked files, and a new folder adds one for each file in it.
 
+The default layout hides `subfolder`, `git_commit` and `git_lines`. `git_lines` counts the staged and the unstaged lines
+of the tracked files against the last commit. It counts no line of an untracked file and no line of a binary file.
+`git_commit` takes the age of the commit from the committer's time.
+
 For `git_state` the mod looks for unmerged files before it looks for the marker file of an operation. A merge or a
 rebase that stopped on a conflict therefore reads `conflict`, and so does a stash pop, which leaves no marker.
 
 A session's directory can be deleted while the session runs. The mod then draws one chip on the line, in red: the
 repository and the branch from the last read of that directory, or the path where it has no such read.
 
-The default layout gives the order of the drops: from a line that is too wide the mod drops `git_worktree`, then
-`git_stash`, `git_sync`, `git_state` and `git_files`. `cwd` and `branch` stay.
+The default layout gives the order of the drops: from a line that is too wide the mod drops `subfolder`, then
+`git_commit`, `git_lines`, `git_worktree`, `git_stash`, `git_sync`, `git_state` and `git_files`. `cwd` and `branch`
+stay.
 
 ### Line 3, the usage limits
 
@@ -201,19 +213,24 @@ While the key holds no layout, the mod draws the default layout:
 ```json
 {
   "band": {
-    "glyphs": { "branch": "⎇", "context_tokens": "⌸", "cwd": "⌂" },
+    "glyphs": { "branch": "⎇", "context_tokens": "⌸", "cwd": "⌂", "git_lines": "Δ", "subfolder": "⌂" },
     "lines": [
       {
-        "chips": ["context_tokens", "cache", "cache_age", "model", "effort"],
-        "drop": ["cache", "cache_age", "effort"],
+        "chips": ["context_tokens", "cache", "cache_age", "model", "effort", "session_time"],
+        "drop": ["session_time", "cache", "cache_age", "effort"],
         "glyph": "",
-        "hidden": []
+        "hidden": ["session_time"]
       },
       {
-        "chips": ["cwd", "branch", "git_files", "git_stash", "git_sync", "git_state", "git_worktree"],
-        "drop": ["git_worktree", "git_stash", "git_sync", "git_state", "git_files"],
+        "chips": [
+          "cwd", "branch", "git_files", "git_stash", "git_sync", "git_state", "git_worktree", "subfolder", "git_commit",
+          "git_lines"
+        ],
+        "drop": [
+          "subfolder", "git_commit", "git_lines", "git_worktree", "git_stash", "git_sync", "git_state", "git_files"
+        ],
         "glyph": "",
-        "hidden": []
+        "hidden": ["subfolder", "git_commit", "git_lines"]
       },
       {
         "chips": [
@@ -274,11 +291,11 @@ to. A row cuts its name short once its order of drops is used up, and keeps 1 ce
 
 The mod puts one space between a glyph and what follows it, and an empty glyph draws nothing, its space included. The
 glyph of a chip stands in front of the chip's text and is part of the chip: it moves, hides and drops with the chip, and
-its cells count when the mod fits the line. On `branch` and on `cwd` the glyph takes the color and the link of the
-chip's first part, and on each other chip the comment color. The glyph of a line stands in the comment color in front
-of the first chip that the line keeps, whichever chips hide or drop, and the mod fits the line's chips to the width less
-the cells of that glyph and its space. In a row the line glyph starts the body, behind the client's bullet. A line or a
-row that keeps no chip draws no glyph either.
+its cells count when the mod fits the line. On `branch`, on `cwd` and on `subfolder` the glyph takes the color and the
+link of the chip's first part, and on each other chip the comment color. The glyph of a line stands in the comment color
+in front of the first chip that the line keeps, whichever chips hide or drop, and the mod fits the line's chips to the
+width less the cells of that glyph and its space. In a row the line glyph starts the body, behind the client's bullet. A
+line or a row that keeps no chip draws no glyph either.
 
 Where the mod cuts `activity` or `name` short, the glyph of the chip stays whole and the cut shortens the text behind
 it. What is left takes the color of the first part of that text, and the floors of 6 cells and of 1 cell count that
@@ -304,7 +321,7 @@ The mod sends nothing over the network. It reads:
   directory
 - The layout in the plugin's store, at the start of the session and each 10 seconds, as "The layout" describes
 - The session's facts that the client gives a mod: the agent list, the context figures, the directory, the model, the
-  `origin` remote and the rate limit windows
+  `origin` remote, the rate limit windows and the start of the session
 
 The mod reads the context figures with the client's local estimate of the context breakdown, for which the client sends
 no request.
@@ -495,15 +512,16 @@ login. A session has none of the four when an API key pays for it, on Bedrock an
 requests. In each other case the line stays hidden where the client reports no window.
 
 **Git.** `git_timeout_ms` is the time limit of one `git` process, and a read of the session's directory starts four of
-them side by side. The chips of a process that runs past the limit stay off the line until a read gets its answer in
-time, and the next read starts within 10 seconds. The mod also asks for a read when a turn ends and after a call of
-`Bash`, `Edit`, `NotebookEdit` or `Write`. Such reads start at least 2 seconds apart. For the tool calls and turn ends
-that fall inside the 2 seconds, the mod asks for one more read when the 2 seconds are over. A read can wait behind one
-under way and takes the time of its `git` calls, so the counts can follow a change later than that. For a turn end or a
-tool call of an agent the mod asks for a read only where the agent's directory is the session's directory. A change that
-an agent in a different directory makes in the session's directory shows with a later read, and the next read of the
-timer starts within 10 seconds. Without `git` on the path the line still shows the repository and the branch, which the
-mod then reads from the files of the git directory.
+them side by side. It starts one more for `git_commit` and one for `git_lines` while a layout shows the chip, and a chip
+that a layout starts to show gets its fact with the next read, within 10 seconds. The chips of a process that runs past
+the limit stay off the line until a read gets its answer in time, and the next read starts within 10 seconds. The mod
+also asks for a read when a turn ends and after a call of `Bash`, `Edit`, `NotebookEdit` or `Write`. Such reads start at
+least 2 seconds apart. For the tool calls and turn ends that fall inside the 2 seconds, the mod asks for one more read
+when the 2 seconds are over. A read can wait behind one under way and takes the time of its `git` calls, so the counts
+can follow a change later than that. For a turn end or a tool call of an agent the mod asks for a read only where the
+agent's directory is the session's directory. A change that an agent in a different directory makes in the session's
+directory shows with a later read, and the next read of the timer starts within 10 seconds. Without `git` on the path
+the line still shows the repository and the branch, which the mod then reads from the files of the git directory.
 
 **Links.** With the option `links` on, `branch` is a link to the repository's web page, `https://<host>/<owner>/<name>`
 from the `origin` remote, on a terminal that draws hyperlinks. The mod looks at `FORCE_HYPERLINK` first: with `0` or
