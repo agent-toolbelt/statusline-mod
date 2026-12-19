@@ -17,7 +17,9 @@ type Lane<T> = { isReading: boolean; pending: T | null }
 
 // `diff.relative` would leave out each changed line outside the session's directory. A git that does not know the
 // setting ignores it under `-c`, where a git that lacks the option `--no-relative` would refuse the call.
-const DIFF_ARGS = ['-c', 'diff.relative=false', 'diff', '--numstat', 'HEAD']
+// `diff.autoRefreshIndex` would take the index lock to refresh the entry of a file whose stat changed and whose
+// content did not, a refresh that `GIT_OPTIONAL_LOCKS` does not stop.
+const DIFF_ARGS = ['-c', 'diff.relative=false', '-c', 'diff.autoRefreshIndex=false', 'diff', '--numstat', 'HEAD']
 const DIRS_ARGS = ['rev-parse', '--git-dir', '--git-common-dir', '--show-prefix']
 // A row shows the repository and the branch alone, and one call gives both.
 const LOCATION_ARGS = ['rev-parse', '--abbrev-ref', 'HEAD', '--git-common-dir']
